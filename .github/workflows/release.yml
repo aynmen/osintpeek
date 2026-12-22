@@ -1,0 +1,92 @@
+# Builds the installers in public, tries them on Linux and Windows, and signs where they come from.
+# A tag such as v1.2.3 makes a release; started by hand, it only builds and tests.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check that the tag is the version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(python -c 'import osintpeek; print(osintpeek.__version__)')"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q nsis gcc-mingw-w64-x86-64-win32 libegl1 libgl1
+      - run: pip install -c osintpeek/data/constraints.txt . "PySide6-Essentials>=6.6,<7" "playwright>=1.49,<2"
+      - run: python packaging/build_installer.py
+      - run: python packaging/build_windows.py "$RUNNER_TEMP/windows"
+      - run: test "$(ls dist | wc -l)" = 5 && cd dist && sha256sum osintpeek* > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installers
+      - name: Install, check and remove
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\OsintPeek"
+          $done = Start-Process .\osintpeek-setup.exe /S -Wait -PassThru
+          if ($done.ExitCode) { throw "the installer ended with $($done.ExitCode)" }
+          & "$app\bin\osintpeek.cmd" --lang en doctor
+          if ($LASTEXITCODE) { throw "doctor found a problem" }
+          & "$app\bin\osintpeek.cmd" --lang en search octocat --only GitHub -o scan
+          if ($LASTEXITCODE -or -not (Test-Path scan\report.json)) { throw "the search failed" }
+          Start-Process "$app\uninstall.exe" /S -Wait
+          foreach ($n in 1..30) { if (Test-Path $app) { Start-Sleep 1 } }
+          if (Test-Path $app) { throw "the program was not removed" }
+
+  linux:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installers
+      - name: Install, check and remove
+        run: |
+          script -qec "sh osintpeek-linux.run" /dev/null
+          ~/.local/bin/osintpeek --lang en doctor
+          ~/.local/bin/osintpeek --lang en search octocat --only GitHub -o scan
+          test -s scan/report.json
+          script -qec "sh osintpeek-linux.run --uninstall" /dev/null
+          test ! -e ~/.local/share/osintpeek-app
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installers
+          path: dist
+      - run: cd dist && sha256sum -c SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/osintpeek*
+      - run: gh release create "$GITHUB_REF_NAME" --draft --title "OsintPeek ${GITHUB_REF_NAME#v}" --generate-notes dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
