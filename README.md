@@ -6,6 +6,9 @@ OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows.
 
 <p align="center"><img src="assets/screenshot.png" width="720" alt="The start page of OsintPeek: one search box, and buttons for the kind of input"></p>
 
+> [!WARNING]
+> **The Windows version is not signed.** Windows SmartScreen or an antivirus program may warn about `osintpeek-setup.exe`, or even call it malicious. Expect this: a signature costs money, and this project has none. The file contains no malware, and its source code is in this repository. Download it only from the [release page](https://github.com/aynmen/osintpeek/releases/latest) and compare it with `SHA256SUMS` there. If the checksum differs, do not run it.
+
 ## What it does
 
 | | |
@@ -37,7 +40,7 @@ Download the file for your system from the [latest release](https://github.com/a
 Run `osintpeek-setup.exe` and follow the steps. It needs 64-bit Windows 10 (version 1809 or newer) or Windows 11, and about 1 GB of space.
 
 - Everything is inside the file: Python, the program window, and a browser for blocked sites. The installer downloads nothing, and it needs no administrator because it installs for your account only.
-- **SmartScreen warning:** Windows may say that the publisher is unknown, because the file has no paid signature. Choose *More info*, then *Run anyway*.
+- **Warning from Windows:** the file is not signed, so SmartScreen may say that the publisher is unknown. Choose *More info*, then *Run anyway*. To check the file first, run `Get-FileHash osintpeek-setup.exe` in PowerShell and compare the result with `SHA256SUMS`.
 - **Update:** run the newer file. Your searches and settings stay.
 - **Remove:** in the Windows settings under *Installed apps*, or in the program under *Settings*, *Program*.
 - **Command line:** `%LOCALAPPDATA%\Programs\OsintPeek\bin\osintpeek.cmd`
