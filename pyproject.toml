@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "osintpeek"
+version = "0.16.0"
+description = "OsintPeek finds the public accounts of a username, with layered false-positive filtering"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "httpx[http2,socks]>=0.27,<1",
+    "rich>=13,<16",
+    "PyYAML>=6,<7",
+    "jsonschema>=4,<5",
+    "phonenumbers>=8.13,<10",
+    "pypdf>=5,<8",
+]
+
+[project.optional-dependencies]
+browser = ["playwright>=1.49,<2"]
+photos = ["Pillow>=10,<14"]
+app = ["PySide6>=6.6,<7"]
+dev = ["pytest>=8,<10", "ruff>=0.8", "Pillow>=10,<14"]
+
+[project.scripts]
+osintpeek = "osintpeek.cli:main"
+usertrace = "osintpeek.cli:main"  # the earlier name
+
+[tool.setuptools]
+packages = ["osintpeek", "usertrace"]
+
+[tool.setuptools.package-data]
+osintpeek = ["data/*.json", "data/constraints.txt", "locale/*.json", "webui/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 115
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"packaging/build_installer.py" = ["E501"]

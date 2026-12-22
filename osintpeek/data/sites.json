@@ -1,0 +1,822 @@
+{
+  "sites": [
+    {
+      "name": "GitHub",
+      "url": "https://github.com/{username}",
+      "category": "coding",
+      "known": [
+        "torvalds"
+      ],
+      "username_regex": "[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})"
+    },
+    {
+      "name": "GitLab",
+      "url": "https://gitlab.com/{username}",
+      "category": "coding",
+      "known": [
+        "sytses"
+      ],
+      "probe_url": "https://gitlab.com/api/v4/users?username={username}",
+      "present_text": [
+        "\"username\":"
+      ],
+      "absent_body": [
+        "[]"
+      ]
+    },
+    {
+      "name": "Codeberg",
+      "url": "https://codeberg.org/{username}",
+      "category": "coding",
+      "known": [
+        "forgejo"
+      ]
+    },
+    {
+      "name": "Bitbucket",
+      "url": "https://bitbucket.org/{username}/",
+      "category": "coding",
+      "known": [
+        "atlassian"
+      ],
+      "probe_url": "https://api.bitbucket.org/2.0/workspaces/{username}",
+      "present_text": [
+        "\"slug\":"
+      ]
+    },
+    {
+      "name": "Docker Hub",
+      "url": "https://hub.docker.com/u/{username}",
+      "category": "coding",
+      "known": [
+        "bitnami"
+      ],
+      "probe_url": "https://hub.docker.com/v2/users/{username}/"
+    },
+    {
+      "name": "PyPI",
+      "url": "https://pypi.org/user/{username}/",
+      "category": "coding",
+      "known": [
+        "dstufft"
+      ]
+    },
+    {
+      "name": "npm",
+      "url": "https://www.npmjs.com/~{username}",
+      "category": "coding",
+      "known": [
+        "sindresorhus"
+      ]
+    },
+    {
+      "name": "RubyGems",
+      "url": "https://rubygems.org/profiles/{username}",
+      "category": "coding",
+      "known": [
+        "tenderlove"
+      ]
+    },
+    {
+      "name": "Packagist",
+      "url": "https://packagist.org/users/{username}/",
+      "category": "coding",
+      "known": [
+        "seldaek"
+      ]
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/{username}",
+      "category": "coding",
+      "known": [
+        "julien-c"
+      ]
+    },
+    {
+      "name": "Kaggle",
+      "url": "https://www.kaggle.com/{username}",
+      "category": "coding",
+      "known": [
+        "jhoward"
+      ]
+    },
+    {
+      "name": "DEV Community",
+      "url": "https://dev.to/{username}",
+      "category": "coding",
+      "known": [
+        "ben"
+      ]
+    },
+    {
+      "name": "Hashnode",
+      "url": "https://hashnode.com/@{username}",
+      "category": "coding",
+      "known": [
+        "sandeep"
+      ],
+      "absent_text": [
+        "User not found | Hashnode"
+      ]
+    },
+    {
+      "name": "CodePen",
+      "url": "https://codepen.io/{username}",
+      "category": "coding",
+      "known": [
+        "chriscoyier"
+      ]
+    },
+    {
+      "name": "Replit",
+      "url": "https://replit.com/@{username}",
+      "category": "coding",
+      "known": [
+        "replit"
+      ]
+    },
+    {
+      "name": "LeetCode",
+      "url": "https://leetcode.com/u/{username}/",
+      "category": "coding",
+      "known": [
+        "lee215"
+      ]
+    },
+    {
+      "name": "Codeforces",
+      "url": "https://codeforces.com/profile/{username}",
+      "category": "coding",
+      "known": [
+        "tourist"
+      ],
+      "probe_url": "https://codeforces.com/api/user.info?handles={username}",
+      "present_text": [
+        "\"status\":\"OK\""
+      ],
+      "absent_text": [
+        "not found"
+      ],
+      "absent_status": [
+        400
+      ]
+    },
+    {
+      "name": "Codewars",
+      "url": "https://www.codewars.com/users/{username}",
+      "category": "coding",
+      "known": [
+        "g964"
+      ],
+      "probe_url": "https://www.codewars.com/api/v1/users/{username}"
+    },
+    {
+      "name": "HackerRank",
+      "url": "https://www.hackerrank.com/profile/{username}",
+      "category": "coding",
+      "known": [
+        "shashank21j"
+      ],
+      "probe_url": "https://www.hackerrank.com/rest/contests/master/hackers/{username}/profile"
+    },
+    {
+      "name": "Launchpad",
+      "url": "https://launchpad.net/~{username}",
+      "category": "coding",
+      "known": [
+        "sabdfl"
+      ]
+    },
+    {
+      "name": "SourceForge",
+      "url": "https://sourceforge.net/u/{username}/profile/",
+      "category": "coding",
+      "known": [
+        "ctsai"
+      ]
+    },
+    {
+      "name": "Hacker News",
+      "url": "https://news.ycombinator.com/user?id={username}",
+      "category": "news",
+      "known": [
+        "pg"
+      ],
+      "absent_text": [
+        "No such user."
+      ],
+      "present_text": [
+        "created:"
+      ]
+    },
+    {
+      "name": "Lobsters",
+      "url": "https://lobste.rs/~{username}",
+      "category": "news",
+      "known": [
+        "pushcx"
+      ]
+    },
+    {
+      "name": "Reddit",
+      "url": "https://www.reddit.com/user/{username}/",
+      "category": "social",
+      "known": [
+        "spez"
+      ],
+      "username_regex": "[A-Za-z0-9_-]{3,20}",
+      "absent_text": [
+        "nobody on Reddit goes by that name"
+      ],
+      "requires_browser": true
+    },
+    {
+      "name": "Mastodon (mastodon.social)",
+      "url": "https://mastodon.social/@{username}",
+      "category": "social",
+      "known": [
+        "Gargron"
+      ],
+      "username_regex": "[A-Za-z0-9_]{1,30}",
+      "probe_url": "https://mastodon.social/api/v1/accounts/lookup?acct={username}"
+    },
+    {
+      "name": "Bluesky",
+      "url": "https://bsky.app/profile/{username}.bsky.social",
+      "category": "social",
+      "known": [
+        "pfrazee"
+      ],
+      "username_regex": "[A-Za-z0-9-]{3,18}",
+      "probe_url": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor={username}.bsky.social",
+      "present_text": [
+        "\"did\":"
+      ],
+      "absent_text": [
+        "Profile not found"
+      ],
+      "absent_status": [
+        400
+      ]
+    },
+    {
+      "name": "Telegram",
+      "url": "https://t.me/{username}",
+      "category": "messaging",
+      "known": [
+        "durov"
+      ],
+      "username_regex": "[A-Za-z][A-Za-z0-9_]{3,31}",
+      "present_text": [
+        "tgme_page_title"
+      ],
+      "absent_text": [
+        "<meta name=\"robots\" content=\"noindex, nofollow\">"
+      ]
+    },
+    {
+      "name": "YouTube",
+      "url": "https://www.youtube.com/@{username}",
+      "category": "video",
+      "known": [
+        "mkbhd"
+      ],
+      "present_text": [
+        "\"canonicalBaseUrl\":\"/@"
+      ]
+    },
+    {
+      "name": "Twitch",
+      "url": "https://www.twitch.tv/{username}",
+      "category": "video",
+      "known": [
+        "ninja"
+      ],
+      "username_regex": "[A-Za-z0-9_]{3,25}",
+      "requires_browser": true
+    },
+    {
+      "name": "TikTok",
+      "url": "https://www.tiktok.com/@{username}",
+      "category": "video",
+      "known": [
+        "tiktok"
+      ],
+      "username_regex": "[A-Za-z0-9_.]{2,24}",
+      "probe_url": "https://www.tiktok.com/oembed?url=https://www.tiktok.com/@{username}",
+      "present_text": [
+        "author_url"
+      ],
+      "absent_text": [
+        "Something went wrong"
+      ],
+      "absent_status": [
+        400,
+        404
+      ]
+    },
+    {
+      "name": "Vimeo",
+      "url": "https://vimeo.com/{username}",
+      "category": "video",
+      "known": [
+        "vimeo"
+      ],
+      "requires_browser": true
+    },
+    {
+      "name": "Dailymotion",
+      "url": "https://www.dailymotion.com/{username}",
+      "category": "video",
+      "known": [
+        "dailymotion"
+      ],
+      "probe_url": "https://api.dailymotion.com/user/{username}?fields=username,screenname,description,avatar_240_url"
+    },
+    {
+      "name": "SoundCloud",
+      "url": "https://soundcloud.com/{username}",
+      "category": "music",
+      "known": [
+        "skrillex"
+      ]
+    },
+    {
+      "name": "Last.fm",
+      "url": "https://www.last.fm/user/{username}",
+      "category": "music",
+      "known": [
+        "rj"
+      ]
+    },
+    {
+      "name": "Bandcamp",
+      "url": "https://bandcamp.com/{username}",
+      "category": "music",
+      "known": [
+        "ethan"
+      ]
+    },
+    {
+      "name": "Mixcloud",
+      "url": "https://www.mixcloud.com/{username}/",
+      "category": "music",
+      "known": [
+        "spartacus"
+      ],
+      "probe_url": "https://api.mixcloud.com/{username}/"
+    },
+    {
+      "name": "Steam",
+      "url": "https://steamcommunity.com/id/{username}",
+      "category": "gaming",
+      "known": [
+        "robinwalker"
+      ],
+      "present_text": [
+        "g_rgProfileData"
+      ],
+      "absent_text": [
+        "The specified profile could not be found"
+      ]
+    },
+    {
+      "name": "Chess.com",
+      "url": "https://www.chess.com/member/{username}",
+      "category": "gaming",
+      "known": [
+        "hikaru"
+      ],
+      "probe_url": "https://api.chess.com/pub/player/{username}"
+    },
+    {
+      "name": "Lichess",
+      "url": "https://lichess.org/@/{username}",
+      "category": "gaming",
+      "known": [
+        "thibault"
+      ],
+      "probe_url": "https://lichess.org/api/user/{username}",
+      "username_regex": "[A-Za-z0-9_-]{2,30}"
+    },
+    {
+      "name": "Roblox",
+      "url": "https://www.roblox.com/user.aspx?username={username}",
+      "category": "gaming",
+      "known": [
+        "builderman"
+      ],
+      "probe_url": "https://users.roblox.com/v1/usernames/users",
+      "method": "POST",
+      "body": "{\"usernames\":[\"{username}\"],\"excludeBannedUsers\":false}",
+      "present_text": [
+        "\"requestedUsername\""
+      ],
+      "absent_text": [
+        "{\"data\":[]}"
+      ],
+      "username_regex": "[A-Za-z0-9_]{3,20}"
+    },
+    {
+      "name": "Minecraft",
+      "url": "https://namemc.com/profile/{username}",
+      "category": "gaming",
+      "known": [
+        "notch"
+      ],
+      "probe_url": "https://api.mojang.com/users/profiles/minecraft/{username}",
+      "username_regex": "[A-Za-z0-9_]{2,16}",
+      "absent_status": [
+        404,
+        204
+      ]
+    },
+    {
+      "name": "Speedrun.com",
+      "url": "https://www.speedrun.com/users/{username}",
+      "category": "gaming",
+      "known": [
+        "cheese"
+      ],
+      "probe_url": "https://www.speedrun.com/api/v1/users/{username}",
+      "present_text": [
+        "\"names\":"
+      ]
+    },
+    {
+      "name": "itch.io",
+      "url": "https://{username}.itch.io",
+      "category": "gaming",
+      "known": [
+        "leafo"
+      ]
+    },
+    {
+      "name": "Flickr",
+      "url": "https://www.flickr.com/people/{username}/",
+      "category": "photo",
+      "known": [
+        "flickr"
+      ]
+    },
+    {
+      "name": "Unsplash",
+      "url": "https://unsplash.com/@{username}",
+      "category": "photo",
+      "known": [
+        "unsplash"
+      ]
+    },
+    {
+      "name": "500px",
+      "url": "https://500px.com/p/{username}",
+      "category": "photo",
+      "known": [
+        "500px"
+      ],
+      "requires_browser": true
+    },
+    {
+      "name": "DeviantArt",
+      "url": "https://www.deviantart.com/{username}",
+      "category": "art",
+      "known": [
+        "spyed"
+      ]
+    },
+    {
+      "name": "Behance",
+      "url": "https://www.behance.net/{username}",
+      "category": "art",
+      "known": [
+        "behance"
+      ]
+    },
+    {
+      "name": "Dribbble",
+      "url": "https://dribbble.com/{username}",
+      "category": "art",
+      "known": [
+        "simplebits"
+      ]
+    },
+    {
+      "name": "ArtStation",
+      "url": "https://www.artstation.com/{username}",
+      "category": "art",
+      "known": [
+        "beeple"
+      ],
+      "absent_text": [
+        "<title>ArtStation - Explore</title>"
+      ]
+    },
+    {
+      "name": "Pinterest",
+      "url": "https://www.pinterest.com/{username}/",
+      "category": "social",
+      "known": [
+        "pinterest"
+      ],
+      "present_text": [
+        "Profile | Pinterest"
+      ],
+      "absent_text": [
+        "<title></title>"
+      ],
+      "username_regex": "[A-Za-z0-9_]{3,30}"
+    },
+    {
+      "name": "Tumblr",
+      "url": "https://www.tumblr.com/{username}",
+      "category": "blog",
+      "known": [
+        "staff"
+      ],
+      "username_regex": "[A-Za-z0-9-]{1,32}"
+    },
+    {
+      "name": "WordPress.com",
+      "url": "https://{username}.wordpress.com",
+      "category": "blog",
+      "known": [
+        "matt"
+      ],
+      "username_regex": "[a-z0-9]{4,63}",
+      "absent_text": [
+        "doesn&#8217;t exist",
+        "is no longer available"
+      ]
+    },
+    {
+      "name": "Blogger",
+      "url": "https://{username}.blogspot.com",
+      "category": "blog",
+      "known": [
+        "googlesystem"
+      ]
+    },
+    {
+      "name": "Medium",
+      "url": "https://medium.com/@{username}",
+      "category": "blog",
+      "known": [
+        "ev"
+      ]
+    },
+    {
+      "name": "Substack",
+      "url": "https://substack.com/@{username}",
+      "category": "blog",
+      "known": [
+        "hamish"
+      ],
+      "probe_url": "https://substack.com/api/v1/user/{username}/public_profile",
+      "present_text": [
+        "\"handle\":"
+      ]
+    },
+    {
+      "name": "Patreon",
+      "url": "https://www.patreon.com/{username}",
+      "category": "funding",
+      "known": [
+        "amandapalmer"
+      ]
+    },
+    {
+      "name": "Ko-fi",
+      "url": "https://ko-fi.com/{username}",
+      "category": "funding",
+      "known": [
+        "davidrevoy"
+      ],
+      "requires_browser": true
+    },
+    {
+      "name": "Buy Me a Coffee",
+      "url": "https://buymeacoffee.com/{username}",
+      "category": "funding",
+      "known": [
+        "jijosunny"
+      ]
+    },
+    {
+      "name": "Linktree",
+      "url": "https://linktr.ee/{username}",
+      "category": "links",
+      "known": [
+        "selenagomez"
+      ]
+    },
+    {
+      "name": "About.me",
+      "url": "https://about.me/{username}",
+      "category": "links",
+      "known": [
+        "tony"
+      ]
+    },
+    {
+      "name": "Gravatar",
+      "url": "https://gravatar.com/{username}",
+      "category": "links",
+      "known": [
+        "matt"
+      ],
+      "probe_url": "https://gravatar.com/{username}.json"
+    },
+    {
+      "name": "Keybase",
+      "url": "https://keybase.io/{username}",
+      "category": "links",
+      "known": [
+        "max"
+      ],
+      "username_regex": "[A-Za-z0-9_]{2,16}"
+    },
+    {
+      "name": "Product Hunt",
+      "url": "https://www.producthunt.com/@{username}",
+      "category": "business",
+      "known": [
+        "rrhoover"
+      ]
+    },
+    {
+      "name": "Wikipedia (en)",
+      "url": "https://en.wikipedia.org/wiki/User:{username}",
+      "category": "reference",
+      "known": [
+        "Jimbo_Wales"
+      ],
+      "probe_url": "https://en.wikipedia.org/w/api.php?action=query&list=users&usprop=registration&format=json&ususers={username}",
+      "present_text": [
+        "\"userid\":"
+      ],
+      "absent_text": [
+        "\"missing\":\"\"",
+        "\"invalid\":\"\""
+      ]
+    },
+    {
+      "name": "Internet Archive",
+      "url": "https://archive.org/details/@{username}",
+      "category": "reference",
+      "known": [
+        "brewster"
+      ],
+      "probe_url": "https://archive.org/metadata/@{username}",
+      "present_text": [
+        "\"created\":"
+      ],
+      "absent_body": [
+        "{}"
+      ]
+    },
+    {
+      "name": "Goodreads",
+      "url": "https://www.goodreads.com/{username}",
+      "category": "books",
+      "known": [
+        "otis"
+      ]
+    },
+    {
+      "name": "Letterboxd",
+      "url": "https://letterboxd.com/{username}/",
+      "category": "film",
+      "known": [
+        "dave"
+      ],
+      "username_regex": "[A-Za-z0-9_]{2,15}"
+    },
+    {
+      "name": "Trakt",
+      "url": "https://trakt.tv/users/{username}",
+      "category": "film",
+      "known": [
+        "justin"
+      ]
+    },
+    {
+      "name": "MyAnimeList",
+      "url": "https://myanimelist.net/profile/{username}",
+      "category": "anime",
+      "known": [
+        "Xinil"
+      ]
+    },
+    {
+      "name": "Duolingo",
+      "url": "https://www.duolingo.com/profile/{username}",
+      "category": "education",
+      "known": [
+        "luis"
+      ],
+      "probe_url": "https://www.duolingo.com/2017-06-30/users?username={username}",
+      "present_text": [
+        "\"username\":"
+      ],
+      "absent_text": [
+        "{\"users\":[]}",
+        "\"users\" : []"
+      ]
+    },
+    {
+      "name": "Scratch",
+      "url": "https://scratch.mit.edu/users/{username}/",
+      "category": "education",
+      "known": [
+        "mres"
+      ],
+      "probe_url": "https://api.scratch.mit.edu/users/{username}"
+    },
+    {
+      "name": "Strava",
+      "url": "https://www.strava.com/athletes/{username}",
+      "category": "sport",
+      "known": [
+        "strava"
+      ],
+      "requires_browser": true
+    },
+    {
+      "name": "Instagram",
+      "url": "https://www.instagram.com/{username}/",
+      "category": "social",
+      "known": [
+        "instagram"
+      ],
+      "username_regex": "[A-Za-z0-9_.]{1,30}",
+      "absent_text": [
+        "Sorry, this page isn't available",
+        "Profile isn't available"
+      ],
+      "requires_browser": true
+    },
+    {
+      "name": "X (Twitter)",
+      "url": "https://x.com/{username}",
+      "category": "social",
+      "known": [
+        "jack"
+      ],
+      "username_regex": "[A-Za-z0-9_]{1,15}",
+      "probe_url": "https://publish.x.com/oembed?url=https://x.com/{username}",
+      "present_text": [
+        "\"url\":\"https:\\/\\/x.com\\/"
+      ]
+    },
+    {
+      "name": "Facebook",
+      "url": "https://www.facebook.com/{username}",
+      "category": "social",
+      "known": [
+        "zuck"
+      ],
+      "username_regex": "[A-Za-z0-9.]{4,50}",
+      "absent_text": [
+        "This content isn't available"
+      ],
+      "requires_browser": true
+    },
+    {
+      "name": "Threads",
+      "url": "https://www.threads.com/@{username}",
+      "category": "social",
+      "known": [
+        "zuck"
+      ],
+      "username_regex": "[A-Za-z0-9_.]{1,30}",
+      "requires_browser": true
+    },
+    {
+      "name": "LinkedIn",
+      "url": "https://www.linkedin.com/in/{username}",
+      "category": "business",
+      "known": [
+        "williamhgates"
+      ],
+      "requires_browser": true
+    },
+    {
+      "name": "Snapchat",
+      "url": "https://www.snapchat.com/add/{username}",
+      "category": "social",
+      "known": [
+        "djkhaled305"
+      ],
+      "username_regex": "[A-Za-z][A-Za-z0-9._-]{2,14}"
+    },
+    {
+      "name": "VK",
+      "url": "https://vk.com/{username}",
+      "category": "social",
+      "known": [
+        "durov"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# Lets the window of osintpeek put web pages into a sandbox (Ubuntu forbids it to unknown programs).
+abi <abi/4.0>,
+include <tunables/global>
+profile osintpeek "@{HOME}/.local/share/osintpeek-app/venv/{bin/python*,lib/python*/site-packages/PySide6/Qt/libexec/QtWebEngineProcess}" flags=(unconfined) {
+  userns,
+  include if exists <local/osintpeek>
+}

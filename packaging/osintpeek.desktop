@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OsintPeek
+Comment=Find the accounts of a username
+Comment[ar]=البحث عن حسابات اسم مستخدم
+Comment[fr]=Trouver les comptes d'un nom d'utilisateur
+Comment[es]=Encontrar las cuentas de un nombre de usuario
+Exec=/usr/bin/osintpeek
+Icon=osintpeek
+Terminal=false
+Categories=Network;

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -e /etc/apparmor.d/osintpeek ]; then
+    if command -v apparmor_parser >/dev/null && [ -d /sys/kernel/security/apparmor ]; then
+        apparmor_parser -R /etc/apparmor.d/osintpeek 2>/dev/null || true
+    fi
+    rm -f /etc/apparmor.d/osintpeek
+fi

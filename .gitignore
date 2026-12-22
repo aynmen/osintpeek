@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+# Scan output contains personal data and proxy files contain credentials.
+results/
+proxies*.txt
+.ruff_cache/

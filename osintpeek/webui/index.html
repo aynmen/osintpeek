@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OsintPeek</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="home" data-tab="cards">
+<header id="top"></header>
+<nav id="features"></nav>
+<section id="output" hidden></section>
+<main id="home"></main>
+<section id="panel" aria-live="polite"></section>
+<section id="stage">
+  <div id="tabs" role="tablist"></div>
+  <div id="cardsview"></div>
+  <div id="graphview" hidden>
+    <canvas id="canvas" tabindex="0"></canvas>
+    <div id="empty"></div>
+    <div id="tools"></div>
+    <div id="add" class="palette"></div>
+    <div id="legend"></div>
+    <canvas id="mini" width="340" height="220" hidden></canvas>
+    <div id="hint" role="status" hidden></div>
+  </div>
+  <div id="tableview" hidden></div>
+  <div id="summaryview" hidden></div>
+  <div id="mapview" hidden></div>
+</section>
+<aside id="details"></aside>
+<div id="shade"></div>
+<div id="menu" role="menu" hidden></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="dialog"></dialog>
+<script src="graph.js"></script>
+<script src="land.js"></script>
+<script src="map.js"></script>
+<script src="core.js"></script>
+<script src="pages.js"></script>
+<script src="views.js"></script>
+<script src="files.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

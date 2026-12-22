@@ -1,0 +1,506 @@
+// The pages: one form per feature, and what they show at once.
+'use strict';
+
+// Entities and what can be done with them (the "transforms")
+const TYPES = {person: "Person", username: "Username", account: "Account", email: "E-mail", domain: "Domain", address: "IP address", network: "Network"};
+const typeName = k => ({person: T("Person"), username: T("Username"), account: T("Account"), email: T("E-mail"), domain: T("Domain"), address: T("IP address"), network: T("Network")})[k] || k;
+const edgeName = k => ({owns: T("owns"), used_on: T("used on"), mentions: T("mentions"), links_to: T("links to"), name_server: T("name server"), mail_server: T("mail server"), has_subdomain: T("subdomain of"), resolves_to: T("resolves to"), part_of: T("part of"), leads_to: T("leads to")})[k] || k;
+const plain = n => n.type === 'person' ? n.label.replace(/ #\d+$/, '') : n.type === 'account' ? n.label.slice(n.label.lastIndexOf(': ') + 2) : n.label;
+function transforms(n) {
+  const list = [];
+  if (n.type === 'username' || n.type === 'account') list.push(['username', T("Find accounts with this username"), () => show('username', {usernames: plain(n)}, true)]);
+  if (n.type === 'username' || n.type === 'email') list.push(['chain', T("Follow the trail from here"), () => show('chain', {usernames: plain(n)}, true)]);
+  if (n.type === 'person' && plain(n) !== '?') list.push(['person', T("Search for this name"), () => show('name', {name: plain(n)}, true)]);
+  if (n.type === 'email') list.push(['email', T("Check this address"), () => checkMail(plain(n))], ['person', T("Find its owner's public profiles"), () => checkMail(plain(n), true)]);
+  if (['username', 'person', 'email'].includes(n.type) && plain(n) !== '?') list.push(['search', T("Web searches"), () => show('links', {text: plain(n)}, true)]);
+  if (n.type === 'domain') list.push(['domain', T("Find subdomains"), () => show('subdomains', {domain: plain(n)}, true)], ['dns', T("Show its DNS records"), () => show('dns', {domain: plain(n)}, true)], ['pulse', T("Live check…"), () => show('probe', {domain: plain(n)})]);
+  const url = n.url || (n.type === 'domain' ? 'https://' + n.label : '');
+  if (n.type === 'account' && /^https?:/.test(url)) list.push(['page', T("Read this profile page"), () => show('profile', {url}, true)]);
+  if (/^https?:\/\//.test(url)) list.unshift(['open', T("Open the page"), () => window.open(url, '_blank', 'noopener,noreferrer')]);
+  return list;
+}
+
+// Pages: one per feature
+const TEXT = (name, label, more = {}) => ({kind: 'text', name, label, ...more});
+const CHECK = (name, label, more = {}) => ({kind: 'check', name, label, ...more});
+const DEPTH = () => [['quick', T("Quick"), T("Quick: well-known sites, 1 to 2 minutes")], ['normal', T("Normal"), T("Normal: thousands of sites, about 6 minutes")], ['full', T("Full"), T("Full: every small forum, much longer")]];
+const depth = () => ({kind: 'seg', name: 'depth', label: T("How widely to search"), options: DEPTH()});
+function segments(options, value, choose) {
+  return h('div', {class: 'seg'}, options.map(([k, l, tip]) => h('button', {type: 'button', title: tip, 'data-value': k, 'aria-pressed': k === value, onclick: () => choose(k)}, l)));
+}
+const filters = () => [{kind: 'select', name: 'category', label: T("Only this kind of site"), options: [['', T("all")], ...S.categories.map(c => [c, T(c)])]}, TEXT('country', T("Only sites of these countries"), {ltr: true, hint: 'fr,de,sa / !ru'}), TEXT('keywords', T("Mark pages that contain these words"), {hint: T("Separate several with commas.")})];
+const extras = () => [CHECK('archive', T("Look up how old the profiles are (Internet Archive)")), CHECK('screenshots', T("Take screenshots of confirmed profiles"), {needs: 'browser'})];
+const PAGES = () => [
+  [T("People"), [
+    {id: 'username', icon: 'username', name: T("Username"), help: T("Finds the accounts that use a username."), button: T("Search"),
+      fields: [TEXT('usernames', T("Username"), {hint: T("Separate several with spaces."), ltr: true}), depth()],
+      more: [CHECK('variants', T("Also try john_doe, john.doe, johndoe")), CHECK('deep', T("Also search other usernames that two profiles link to")), CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), CHECK('browser', T("Recheck blocked sites with a browser (slower)"), {needs: 'browser'}), CHECK('strict', T("Only confirmed accounts")), CHECK('no_branch', T("Do not follow links on profiles")), ...extras(), ...filters(), TEXT('only', T("Only these sites"), {ltr: true}), TEXT('exclude', T("Skip these sites"), {ltr: true})]},
+    {id: 'list', icon: 'list', name: T("List of usernames"), help: T("Searches for every username of a list and shows the result of each one."), button: T("Search for all"),
+      fields: [{kind: 'lines', name: 'usernames', label: T("Usernames, one per line")}, depth()],
+      more: [CHECK('strict', T("Only confirmed accounts")), CHECK('variants', T("Also try john_doe, john.doe, johndoe")), CHECK('no_branch', T("Do not follow links on profiles")), CHECK('browser', T("Recheck blocked sites with a browser (slower)"), {needs: 'browser'}), CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), TEXT('only', T("Only these sites"), {ltr: true}), ...filters()]},
+    {id: 'name', icon: 'person', name: T("Full name"), help: T("Finds profiles that show a name. Many people share a name, so check every result."), button: T("Search"),
+      fields: [TEXT('name', T("Full name")), CHECK('name_only', T("Do not guess usernames from the name")), depth()],
+      more: [CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), CHECK('browser', T("Recheck blocked sites with a browser (slower)"), {needs: 'browser'}), CHECK('strict', T("Only confirmed accounts")), ...extras(), ...filters()]},
+    {id: 'chain', icon: 'chain', name: T("Follow the trail"), help: T("Starts with an e-mail address or a username and follows the addresses and accounts that the profiles state. Every step is shown with its reason."), button: T("Search"),
+      fields: [TEXT('usernames', T("E-mail address or username"), {ltr: true, hint: T("Separate several with spaces.")}), {kind: 'select', name: 'steps', label: T("How many steps"), options: [['2', T("2 steps")], ['1', T("1 step: the closest only")], ['3', T("3 steps: more, but less certain")]]}, depth()], more: [CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), ...extras(), ...filters(), TEXT('only', T("Only these sites"), {ltr: true})]},
+    {id: 'person', icon: 'bell', name: T("Watch a person"), help: T("Repeats a username search and reports new and deleted accounts, new names, links and pictures, also as a desktop notification. It runs while this program is open, and its results are saved."), button: T("Start watching"),
+      fields: [TEXT('usernames', T("Username"), {hint: T("Separate several with spaces."), ltr: true}), {kind: 'number', name: 'hours', label: T("Hours between checks"), value: 24, min: 1, max: 720}, depth()], more: [TEXT('only', T("Only these sites"), {ltr: true})]},
+    {id: 'photos', icon: 'image', name: T("Profile pictures"), page: photosPage},
+    {id: 'email', icon: 'email', name: T("E-mail"), page: emailPage},
+    {id: 'phone', icon: 'phone', name: T("Phone number"), page: phonePage},
+  ]],
+  [T("More about people"), [
+    {id: 'ideas', icon: 'bulb', name: T("Username ideas"), help: T("Joins two to four words in every usual way, such as janedoe and doe_jane, and searches all of them."), button: T("Search"),
+      fields: [TEXT('usernames', T("Words"), {hint: T("Separate several with spaces."), ltr: true}), depth()], more: [CHECK('strict', T("Only confirmed accounts")), ...extras(), ...filters()]},
+    {id: 'profile', icon: 'page', name: T("Read a profile"), page: profilePage},
+    {id: 'links', icon: 'search', name: T("Web searches"), page: linksPage},
+    {id: 'document', icon: 'file', name: T("Document"), page: documentPage},
+    {id: 'breach', icon: 'leak', name: T("My address in leaks"), page: breachPage},
+  ]],
+  [T("Domains"), [
+    {id: 'subdomains', icon: 'domain', name: T("Subdomains"), help: T("Collects subdomains, registration and networks from public records. The domain itself is not contacted."), button: T("Search"),
+      fields: [TEXT('domain', T("Domain"), {ltr: true, hint: 'example.com'}), TEXT('username', T("Look for this username in the names (optional)"), {ltr: true}), {kind: 'saved', name: 'people', label: T("Link with a saved search (optional)"), only: 'people'}]},
+    {id: 'dns', icon: 'dns', name: T("DNS records"), page: dnsPage},
+    {id: 'probe', icon: 'pulse', name: T("Live check"), help: T("Visits the start page of every subdomain: status, title, software, open login pages, takeover hints."), button: T("Start the check"),
+      fields: [TEXT('domain', T("Domain"), {ltr: true, hint: 'example.com'}), TEXT('scope', T("Only these hosts (optional)"), {ltr: true}), CHECK('screenshots', T("Take screenshots"), {needs: 'browser'}), CHECK('authorized', T("I own this domain or have permission to test it"))]},
+    {id: 'watch', icon: 'clock', name: T("Watch a domain"), help: T("Repeats the subdomain search and lists what changed. It runs while this program is open, and its results are saved."), button: T("Start watching"),
+      fields: [TEXT('domain', T("Domain"), {ltr: true, hint: 'example.com'}), {kind: 'number', name: 'hours', label: T("Hours between checks"), value: 24, min: 1, max: 720}]},
+  ]],
+  [T("Results"), [
+    {id: 'saved', icon: 'folder', name: T("Saved scans"), page: savedPage},
+    {id: 'map', icon: 'map', name: T("Map of places"), page: mapPage},
+    {id: 'evidence', icon: 'shield', name: T("Evidence"), page: evidencePage},
+    {id: 'ai', icon: 'pen', name: T("AI summary"), page: aiPage},
+    {id: 'compare', icon: 'compare', name: T("Compare scans"), page: comparePage},
+    {id: 'share', icon: 'share', name: T("Copy for sharing"), page: sharePage},
+  ]],
+  [T("Settings"), [
+    {id: 'sites', icon: 'list', name: T("Site list"), page: sitesPage},
+    {id: 'sources', icon: 'plug', name: T("Sources"), page: sourcesPage},
+    {id: 'network', icon: 'gear', name: T("Network"), page: networkPage},
+    {id: 'program', icon: 'shield', name: T("Program"), page: programPage},
+    {id: 'assistant', icon: 'robot', name: T("AI programs"), page: assistantPage},
+  ]],
+];
+let current = 'home', drafts = {};
+const pages = () => PAGES().flatMap(g => g[1]);
+
+// What the window shows: home, tool (one page), split (a form beside the results) or results
+function mode(name) {
+  document.body.dataset.mode = name; document.body.classList.remove('nav');
+  const at = name === 'results' ? 'results' : current;
+  for (const b of document.querySelectorAll('#features button[data-page]')) {
+    b.setAttribute('aria-current', b.dataset.page === at);
+    if (b.dataset.page === at) for (let d = b.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  }
+}
+function show(id, values, start) {
+  document.body.classList.remove('wide');
+  current = id; drafts[id] = {...drafts[id], ...values};
+  if (id === 'home') { mode('home'); drawHome(); return; }
+  const page = pages().find(p => p.id === id), box = $('#panel');
+  const beside = id === 'map' || !page.page && innerWidth > 1000 && (Object.keys(scans).length || graph.nodes.size);
+  if (id !== 'map') { graph.select([]); details(); }
+  mode(beside ? 'split' : 'tool');
+  box.replaceChildren(h('h2', {}, page.name)); box.scrollTop = 0;
+  if (page.page) act(page.page)(box, start);
+  else form(box, page, start);
+}
+// The same rules as read_names() on the other side.
+function readNames(text) {
+  const names = new Map(), bad = []; let count = 0;
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim().startsWith('#')) continue;
+    for (const word of line.split(/[\s,;،؛]+/)) {
+      const name = word.normalize('NFKC').replace(/^@/, ''); if (!name) continue;
+      if (name.length > 100 || /^-|\//.test(name)) { bad.push(word); continue; }
+      count++; const key = name.toLowerCase(); if (!names.has(key)) names.set(key, name);
+    }
+  }
+  return {names: [...names.values()], bad, twice: count - names.size};
+}
+async function listText(file) {
+  if (file.size > 1e6) throw Object.assign(new Error(T("This file is too large")), {known: true});
+  const data = new Uint8Array(await file.arrayBuffer()), start = data[0] << 8 | data[1];
+  if (start === 0xfffe || start === 0xfeff) return new TextDecoder(start === 0xfffe ? 'utf-16le' : 'utf-16be').decode(data);
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(data); } catch { return new TextDecoder('windows-1256').decode(data); }
+}
+function listField(f, values) {
+  const info = h('div', {class: 'small', role: 'status'}), file = h('input', {type: 'file', accept: '.txt,.csv,text/plain', hidden: true});
+  const area = h('textarea', {class: 'names', dir: 'ltr', spellcheck: false, autocomplete: 'off', placeholder: 'jane_doe\njohn.smith\nalice'});
+  const count = () => {
+    const r = readNames(area.value), sites = S.depths[values.depth || 'quick'];
+    info.replaceChildren(...[r.names.length ? h('b', {}, T("Usernames: {n} · Checks: about {m}", {n: big(r.names.length), m: big(r.names.length * sites)})) : '',
+      r.twice ? h('div', {class: 'muted'}, T("Repeated, searched once: {n}", {n: r.twice})) : '',
+      r.bad.length ? h('div', {class: 'warn'}, T("Left out, because these cannot be usernames: {names}", {names: r.bad.slice(0, 5).map(b => ltr(b.slice(0, 40))).join(', ') + (r.bad.length > 5 ? ` +${r.bad.length - 5}` : '')})) : '',
+      r.names.length > 100 ? h('div', {class: 'muted'}, T("A long list takes a while, and some sites may stop answering. You can stop at any time and keep what was found.")) : ''].filter(Boolean));
+  };
+  const put = text => { area.value = values[f.name] = text; count(); };
+  const take = act(async chosen => { if (chosen) put((area.value.trim() ? area.value.trimEnd() + '\n' : '') + (await listText(chosen)).trim()); });
+  area.value = values[f.name] || '';
+  area.addEventListener('input', () => { values[f.name] = area.value; count(); });
+  area.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+  area.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); take(e.dataTransfer.files[0]); } });
+  file.addEventListener('change', () => { take(file.files[0]).then(() => { file.value = ''; }); });
+  setTimeout(() => { count(); area.closest('form')?.addEventListener('change', count); });
+  return h('div', {}, h('label', {class: 'field'}, h('span', {}, f.label), area), h('div', {class: 'row'},
+    h('button', {type: 'button', onclick: () => file.click()}, T("Choose a text file…")), h('button', {type: 'button', onclick: () => put('')}, T("Clear")), file),
+    h('p', {class: 'muted small'}, T("You can also drop a file on the box. Lines that start with # are ignored.")), info);
+}
+function field(f, values) {
+  const set = v => { values[f.name] = v; };
+  if (f.kind === 'lines') return listField(f, values);
+  if (f.kind === 'seg') {
+    const box = h('div', {class: 'field', role: 'group', 'aria-label': f.label}), draw = () => { const now = values[f.name] || f.options[0][0]; box.replaceChildren(h('b', {}, f.label), segments(f.options, now, k => { set(k); draw(); box.querySelector(`[data-value=${k}]`).focus(); box.dispatchEvent(new Event('change', {bubbles: true})); }), h('div', {class: 'muted small'}, f.options.find(o => o[0] === now)[2])); };
+    draw(); return box;
+  }
+  if (f.kind === 'check') {
+    const off = f.needs && !S[f.needs];
+    return h('label', {class: 'check'}, h('input', {type: 'checkbox', checked: !off && values[f.name] === true, disabled: off, onchange: e => set(e.target.checked)}),
+      h('span', {}, f.label, off && h('button', {type: 'button', class: 'link small', onclick: e => { e.preventDefault(); show('program'); }}, T("Install it first"))));
+  }
+  let input;
+  if (f.kind === 'select') input = h('select', {onchange: e => set(e.target.value)}, f.options.map(([v, l]) => h('option', {value: v, selected: values[f.name] === v}, l)));
+  else if (f.kind === 'saved') input = h('select', {onchange: e => set(e.target.value)}, h('option', {value: ''}, '—'),
+    S.saved.filter(s => !f.only || s.kind === f.only).map(s => h('option', {value: s.folder, selected: values[f.name] === s.folder}, `${s.title} · ${s.date}`)));
+  else {
+    if (f.kind === 'number' && values[f.name] === undefined) values[f.name] = f.value;
+    input = h('input', {type: f.kind === 'number' ? 'number' : 'text', value: values[f.name] ?? '', min: f.min, max: f.max, dir: f.ltr ? 'ltr' : 'auto', placeholder: f.hint && f.ltr && /^\S+$/.test(f.hint) ? f.hint : '', autocomplete: 'off', spellcheck: false, oninput: e => set(e.target.value)});
+  }
+  return h('label', {class: 'field'}, h('span', {}, f.label), input, f.hint && !/^\S+$/.test(f.hint) && h('span', {class: 'muted small'}, f.hint));
+}
+function form(box, page, start) {
+  const values = drafts[page.id] = drafts[page.id] || {};
+  const run = act(async () => {
+    const button = el.querySelector('.go'); button.disabled = true;
+    try {
+      const job = await api('run', {feature: page.id, params: values});
+      if (page.id === 'probe') { values.authorized = false; show('probe'); }
+      follow(job.id); mode('results'); if (document.body.dataset.tab !== 'graph') tab('cards'); await poll();
+    } finally { button.disabled = false; }
+  });
+  const el = h('form', {onsubmit: e => { e.preventDefault(); run(); }}, h('p', {class: 'muted'}, page.help), page.fields.map(f => field(f, values)),
+    page.more && h('details', {class: 'more', open: page.more.some(f => values[f.name])}, h('summary', {}, T("More options")), page.more.map(f => field(f, values))),
+    h('button', {class: 'primary go', type: 'submit'}, page.button));
+  box.append(el);
+  if (start) run(); else el.querySelector('input, textarea')?.focus();
+}
+
+async function checkMail(text, owner) {
+  show('email', {addresses: text});
+  await act(async () => { await runMail(); if (owner) $('#mailout .owner')?.click(); })();
+}
+function ownerOf(address) {
+  const out = h('div');
+  return [h('button', {class: 'owner', onclick: act(async e => {
+    const button = e.target; button.disabled = true; out.replaceChildren(h('p', {class: 'muted'}, T("Loading…")));
+    try {
+      const r = await api('owner', {address}); graph.put(r.graph); if (graph.nodes.has(r.id)) graph.focus(r.id);
+      out.replaceChildren(...[r.picture && h('img', {class: 'face', src: `/preview/owner/${r.picture}`, alt: T("Profile picture")}),
+        ...r.found.flatMap(f => [h('h3', {}, f.source), ...f.names.map(n => h('div', {class: 'row'}, h('b', {class: 'any', dir: 'auto'}, n), h('button', {onclick: () => show('name', {name: n}, true)}, T("Search for this name")))), pairs(f.facts), ...f.accounts.map(a => h('div', {class: 'small'}, web(a.url, `${a.site}: ${a.username}`)))]),
+        !r.found.length && h('p', {}, T("Nothing public was found under this address.")), ...Object.entries(r.failed).map(([k, v]) => h('p', {class: 'muted small'}, `${k}: ${v}`)),
+        r.guesses.length && h('h3', {}, T("Usernames to try")), r.guesses.length && h('div', {class: 'row'}, r.guesses.map(g => h('button', {dir: 'ltr', onclick: () => show('username', {usernames: g}, true)}, g)))].filter(Boolean));
+    } catch (x) { out.replaceChildren(); throw x; } finally { button.disabled = false; }
+  })}, T("Find its owner's public profiles")), out];
+}
+const linkList = groups => groups.map(g => h('div', {class: 'item'}, h('b', {}, g.topic), h('div', {class: 'row'}, Object.entries(g.links).map(([n, u]) => web(u, n)))));
+function phonePage(box, start) {
+  askPage(box, start, 'phone', T("Reads country, type and first carrier from the number itself. Nobody is asked about it, and its owner cannot be found this way."), [TEXT('number', T("Phone number"), {ltr: true, hint: '+966501234567'}), TEXT('country', T("Country code, if the number has none (optional)"), {ltr: true, hint: 'SA'})], T("Read the number"), r => [
+    h('h3', {dir: 'ltr'}, r.forms[1] || r.forms[0]), !r.valid && h('p', {}, '⚠ ' + T("No such number can exist.")), pairs(r.facts), h('h3', {}, T("Web searches")), ...linkList(r.links)]);
+}
+function linksPage(box, start) {
+  askPage(box, start, 'links', T("Prepares searches for a username, name, e-mail or number. They open in your web browser, and nothing is sent before you click."), TEXT('text', T("Search for")), T("Prepare the searches"), r => linkList(r.links));
+}
+async function runMail() {
+  const box = $('#mailout'); box.replaceChildren(h('p', {class: 'muted'}, T("Checking")));
+  let found;
+  try { found = await api('email', drafts.email); } catch (e) { box.replaceChildren(); throw e; }
+  const nodes = [], edges = [];
+  box.replaceChildren(...found.map(m => {
+    const id = 'email:' + m.address.toLowerCase(), host = m.address.split('@').pop().toLowerCase();
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.address)) { nodes.push({id, type: 'email', label: m.address, note: m.status}, {id: 'domain:' + host, type: 'domain', label: host}); edges.push({source: id, target: 'domain:' + host, type: 'part_of', weight: 100}); }
+    return h('div', {class: 'item'}, h('b', {class: 'any', dir: 'ltr'}, m.address), h('div', {}, m.status), m.detail && h('div', {class: 'muted'}, m.detail), nodes.some(n => n.id === id) && ownerOf(m.address));
+  }));
+  if (nodes.length) graph.put({nodes, edges});
+}
+// Pages that ask one question and draw the answer at once
+function askPage(box, start, id, text, inputs, label, answer) {
+  const values = drafts[id] = drafts[id] || {}, out = h('div'), button = h('button', {class: 'primary go'}, label);
+  const run = act(async () => {
+    button.disabled = true; out.replaceChildren(h('p', {class: 'muted'}, T("Loading…")));
+    try { const r = await api(id, values); out.replaceChildren(...answer(r).filter(Boolean)); if (r.graph) graph.put(r.graph); if (r.id && graph.nodes.has(r.id)) graph.focus(r.id); }
+    catch (e) { out.replaceChildren(); throw e; } finally { button.disabled = false; }
+  });
+  box.append(h('form', {onsubmit: e => { e.preventDefault(); run(); }}, h('p', {class: 'muted'}, text), [inputs].flat().map(f => field(f, values)), button), out);
+  if (start) run();
+}
+const pairs = o => h('dl', {}, Object.entries(o).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {dir: 'auto'}, v)]));
+const web = (url, text = url) => /^https?:\/\//.test(url) ? h('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'any', dir: 'auto'}, text) : h('span', {class: 'any'}, text);
+function profilePage(box, start) {
+  askPage(box, start, 'profile', T("Reads one public page: what it says about its owner and which other accounts it links to."), TEXT('url', T("Address of the profile"), {ltr: true, hint: 'https://github.com/octocat'}), T("Read the page"), r => [
+    h('h3', {dir: 'auto'}, `${r.site}: ${r.username}`), r.title && h('p', {class: 'small muted', dir: 'auto'}, r.title), pairs(r.facts),
+    r.accounts.length && h('h3', {}, T("Accounts it links to")), ...r.accounts.map(a => h('div', {class: 'item'}, web(a.url, `${a.site}: ${a.username}`))),
+    r.links.length && h('h3', {}, T("Other links")), ...r.links.map(l => h('div', {class: 'small'}, web(l)))]);
+}
+const recordList = records => Object.entries(records).filter(([, v]) => v.length).flatMap(([k, v]) => [h('h3', {}, k), ...v.map(x => h('div', {class: 'small any', dir: 'ltr'}, x))]);
+function dnsPage(box, start) {
+  askPage(box, start, 'dns', T("Shows mail servers, name servers and other public records, and whether others could forge mail from this domain."), TEXT('domain', T("Domain"), {ltr: true, hint: 'example.com'}), T("Look up"), r => [
+    ...r.advice.map(a => h('div', {class: 'item'}, '⚠ ' + a)), ...recordList(r.records)]);
+}
+function emailPage(box) {
+  const values = drafts.email = drafts.email || {};
+  box.append(h('form', {onsubmit: act(async e => { e.preventDefault(); await runMail(); })},
+    h('p', {class: 'muted'}, T("Checks the spelling and whether the domain accepts mail. Whether the mailbox itself exists cannot be known without writing to it.")), h('p', {class: 'muted'}, T("Then you can ask Gravatar, PGP key servers and GitHub what its owner publishes under it. Registrations with other services are not tested.")),
+    field(TEXT('addresses', T("E-mail addresses"), {ltr: true, hint: T("Separate several with spaces.")}), values), h('button', {class: 'primary go'}, T("Check"))), h('div', {id: 'mailout'}));
+}
+// Pictures appear while the search runs. They stay in memory until "Download" is pressed.
+const shots = new Map(); // job/account: address of a picture in memory, or '' if there is none
+async function photosPage(box) {
+  const people = jobs.filter(j => j.people && j.scan);
+  box.append(h('p', {class: 'muted'}, T("Pictures of the accounts that a search found. They are only shown here; nothing is saved until you download. Some may be a site's logo. Platforms for children are left out.")));
+  if (!people.length) { box.append(h('p', {}, T("Search for a username first, or open a saved scan."))); photosPage.update = () => show('photos'); return; }
+  const values = drafts.photos = drafts.photos || {}, newest = people.at(-1).id;
+  if (values.newest !== newest || !people.some(j => j.id === values.job)) Object.assign(values, {newest, job: newest});
+  const out = h('div', {class: 'pics'}), note = h('p', {class: 'muted', role: 'status'}), rest = h('div'), screens = h('div', {class: 'pics'});
+  const cards = new Map(), queue = []; let busy = 0, loaded = 0, turn = 0, all = [];
+  const save = h('button', {class: 'primary go', onclick: act(async () => {
+    save.disabled = true; note.textContent = T("Downloading…");
+    try { const r = await api('photos', {job: values.job}); note.textContent = T("Downloaded: {n} of {m}", {n: r.files.length, m: r.found}); }
+    catch (x) { note.textContent = ''; throw x; } finally { save.disabled = false; }
+  })}, T("Download the pictures"));
+  const tell = () => {
+    const job = jobs.find(j => j.id === values.job), waiting = busy + queue.length, shown = [...cards.values()].filter(c => !c.hidden).length, none = all.filter(a => !cards.has(a.key) || cards.get(a.key).dataset.none);
+    note.textContent = waiting ? T("Loading pictures: {n}", {n: waiting}) : job?.status === 'running' && !job.waiting ? T("The search is still running. New pictures appear by themselves.") : shown ? T("Pictures: {n}", {n: shown}) : T("No pictures were found for these accounts.");
+    save.hidden = !shown || job?.status === 'running' && !job.waiting;
+    rest.replaceChildren(...(waiting || !none.length ? [] : [h('details', {open: !shown}, h('summary', {}, T("Accounts without a picture: {n}", {n: none.length})), none.map(a => h('div', {class: 'small'}, web(a.url, `${a.site}: ${a.username}`))))]));
+  };
+  const next = async () => {
+    if (busy >= 4 || !queue.length) return; // more would keep the page itself waiting
+    const [a, job, mine] = queue.shift(), name = `${job}/${a.key}`; busy++;
+    try { if (!shots.get(name)) { const r = await fetch(`/preview/${name}`); shots.set(name, r.status === 200 ? URL.createObjectURL(await r.blob()) : ''); } } catch { /* offline: the page says so */ }
+    busy--;
+    if (mine === turn && box.isConnected) {
+      const card = cards.get(a.key), url = shots.get(name);
+      if (url) card.replaceChildren(h('button', {title: T("Enlarge"), onclick: () => enlarge(a, url, name)}, h('img', {src: url, alt: `${a.site}: ${a.username}`, onerror: () => { card.hidden = true; card.dataset.none = 1; tell(); }})), ...caption(a));
+      else { card.hidden = true; card.dataset.none = 1; }
+      tell();
+      next();
+    }
+  };
+  const caption = a => [h('b', {class: 'cut'}, a.site.replace(' (name search)', '')), h('div', {class: 'cut', dir: 'auto'}, a.username), h('div', {class: 'muted'}, a.status)];
+  const view = async () => {
+    const job = values.job, mine = turn, list = await api('previews', undefined, {job}), files = await api('pictures', undefined, {job});
+    if (mine !== turn || !box.isConnected) return;
+    all = list;
+    for (const a of all) if (a.picture && !cards.has(a.key)) { const card = h('div', {class: 'pic', title: `${a.site}: ${a.username}`}, h('div', {class: 'wait'}), ...caption(a)); cards.set(a.key, card); queue.push([a, job, mine]); }
+    out.replaceChildren(...all.map(a => cards.get(a.key)).filter(Boolean));
+    screens.replaceChildren(...files.filter(f => f.startsWith('screenshots/')).map(f => {
+      const url = `/files/${job}/${f.split('/').map(encodeURIComponent).join('/')}`, name = f.split('/')[1].replace(/\.\w+$/, '').replaceAll('_', ' ');
+      return h('a', {href: url, target: '_blank', title: name}, h('img', {src: url, alt: name, loading: 'lazy'}), h('div', {class: 'cut'}, name));
+    }));
+    tell(); for (let i = 0; i < 4; i++) next();
+  };
+  const pick = field({kind: 'select', name: 'job', label: T("Scan"), options: people.map(j => [j.id, j.title])}, values);
+  pick.addEventListener('change', act(async () => { turn++; cards.clear(); queue.length = 0; out.replaceChildren(); await view(); }));
+  box.append(pick, note, out, save, rest, screens);
+  photosPage.update = act(async id => { if (!box.isConnected) return; if (+id > +values.newest && jobs.some(j => j.id === id && j.people)) show('photos'); else if (id === values.job) await view(); });
+  await view();
+}
+function enlarge(a, url, name) {
+  const d = $('#dialog'); d.onclose = null;
+  d.replaceChildren(h('h2', {dir: 'auto'}, `${a.site}: ${a.username}`), h('img', {class: 'large', src: url, alt: ''}), h('p', {}, web(a.url)), h('div', {class: 'row'},
+    h('button', {class: 'primary', onclick: act(async () => { const blob = await (await fetch(`/preview/${name}`)).blob(); await download(`${a.site}_${a.username}`.replace(/[^\p{L}\p{N}.-]+/gu, '_') + '.' + blob.type.split('/')[1].replace('jpeg', 'jpg'), blob); })}, T("Download this picture")),
+    h('button', {onclick: () => d.close()}, T("Close"))));
+  d.showModal();
+}
+function documentPage(box) {
+  const values = drafts.document = drafts.document || {}, out = h('div'), file = h('input', {type: 'file', accept: '.pdf,.docx,.xlsx,.pptx,.docm,.xlsm,.pptm,.odt,.ods,.odp'}), button = h('button', {class: 'primary go'}, T("Read the document"));
+  box.append(h('form', {onsubmit: act(async e => {
+    e.preventDefault(); button.disabled = true; out.replaceChildren(h('p', {class: 'muted'}, T("Loading…")));
+    try {
+      const chosen = file.files[0]; if (chosen?.size > 30e6) throw Object.assign(new Error(T("This file is too large")), {known: true});
+      const data = chosen && await new Promise((done, no) => { const r = new FileReader(); r.onload = () => done(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = no; r.readAsDataURL(chosen); });
+      const r = await api('document', data ? {data} : {url: values.url});
+      out.replaceChildren(...Object.keys(r.facts).length ? [pairs(r.facts), ...r.people.map(p => h('div', {class: 'row'}, h('button', {class: 'any', onclick: () => /\s/.test(p) ? show('name', {name: p}, true) : show('username', {usernames: p}, true)}, `${T("Search for this name")}: ${p}`)))] : [h('p', {}, T("The document says nothing about itself."))]);
+    } catch (x) { out.replaceChildren(); throw x; } finally { button.disabled = false; }
+  })}, h('p', {class: 'muted'}, T("Reads author, software and dates that a PDF, Word, Excel, PowerPoint or OpenDocument file carries. The file stays on this computer.")),
+    h('label', {class: 'field'}, h('span', {}, T("File")), file), field(TEXT('url', T("Or its web address"), {ltr: true, hint: 'https://example.com/report.pdf'}), values), button), out);
+}
+function breachPage(box) {
+  const values = drafts.breach = drafts.breach || {}, out = h('div'), key = h('input', {type: 'password', autocomplete: 'off', dir: 'ltr'});
+  box.append(h('form', {onsubmit: act(async e => {
+    e.preventDefault(); out.replaceChildren(h('p', {class: 'muted'}, T("Loading…")));
+    try {
+      const r = await api('breach', {...values, key: key.value});
+      out.replaceChildren(h('h3', {}, T("Known leaks with this address: {n}", {n: r.found.length})), ...r.found.map(b => h('div', {class: 'item'}, h('b', {dir: 'auto'}, b.name), h('div', {class: 'muted small'}, [b.date, b.domain, b.unverified && T("not verified")].filter(Boolean).join(' · ')), h('div', {class: 'small', dir: 'auto'}, b.data.join(', ')), h('details', {class: 'small'}, h('summary', {}, T("Details")), h('p', {dir: 'auto'}, b.about)))),
+        r.found.length ? h('p', {}, T("Change the password on these sites, and wherever you used the same one.")) : '');
+    } catch (x) { out.replaceChildren(); throw x; }
+  })}, h('p', {class: 'muted'}, T("Asks Have I Been Pwned which known data leaks contain your own address. The address is sent there.")), field(TEXT('address', T("Your e-mail address"), {ltr: true}), values),
+    h('label', {class: 'field'}, h('span', {}, T("Your key")), key, h('span', {class: 'muted small'}, T("The service sells the key. It is used for this request and not stored."), ' ', web('https://haveibeenpwned.com/API/Key'))),
+    field(CHECK('mine', T("This address is mine")), values), h('button', {class: 'primary go'}, T("Check"))), out);
+}
+const peopleScans = () => jobs.filter(j => j.people && j.scan);
+function mapPage(box) {
+  tab('map'); drawMapList(box);
+}
+function drawMapList(box) {
+  const data = scans[table], map = data?.map, title = h('h2', {}, T("Map of places"));
+  box.replaceChildren(title, h('p', {class: 'muted'}, T("Shows the places that profiles state, not where somebody is. No map service is asked.")), scanPick() || '',
+    !data ? h('p', {}, T("Search for a username first, or open a saved scan.")) : !map?.places.length ? h('p', {}, T("No profile states a place.")) : '',
+    ...(map?.places || []).map((p, i) => h('div', {class: 'item' + (places?.chosen === i ? ' on' : '')}, h('button', {class: 'link', onclick: () => { places.choose(i, true); drawMapList(box); }}, h('b', {}, p.name)), ...p.accounts.map(a => h('div', {class: 'small'}, web(a.url, `${a.site}: ${a.username}`), h('div', {class: 'muted', dir: 'auto'}, a.text))))),
+    map?.unknown.length ? h('details', {}, h('summary', {}, `${T("Not recognised as a place")} (${map.unknown.length})`), map.unknown.map(a => h('div', {class: 'small'}, web(a.url, `${a.site}: ${a.username}`), h('div', {class: 'muted', dir: 'auto'}, a.text)))) : '');
+}
+let places = null, drawn = '';
+function drawMap() {
+  const box = $('#mapview'); if (box.hidden) return;
+  if (!places) {
+    places = new PlaceMap(box, i => { if (current !== 'map') show('map'); else drawMapList($('#panel')); if (i !== null) $('#panel .item.on')?.scrollIntoView({block: 'nearest'}); });
+    box.append(h('div', {class: 'maptools'}, [['plus', T("Zoom in"), () => places.zoom(1.5)], ['minus', T("Zoom out"), () => places.zoom(0.67)], ['fit', T("Show everything"), () => places.fit()]].map(([i, l, f]) => h('button', {title: l, 'aria-label': l, onclick: f}, icon(i)))), h('p', {class: 'mapnote', hidden: true}));
+  }
+  const list = scans[table]?.map?.places || [], mark = S.language + JSON.stringify(list), note = box.querySelector('.mapnote');
+  note.hidden = list.length > 0; note.textContent = scans[table] ? T("No profile states a place.") : T("No results yet");
+  if (mark !== drawn) { drawn = mark; places.show(list, T("Map of places")); if (current === 'map') drawMapList($('#panel')); }
+}
+async function evidencePage(box) {
+  S.saved = await api('saved');
+  const values = drafts.evidence = drafts.evidence || {}, out = h('div'), saved = S.saved.filter(s => s.kind === 'people');
+  if (!saved.some(s => s.folder === values.folder)) values.folder = saved[0]?.folder;
+  if (values.screenshots === undefined) values.screenshots = S.browser;
+  const list = async () => {
+    if (!values.folder) { out.replaceChildren(); return; }
+    const {captures} = await api('evidence', undefined, {folder: values.folder});
+    out.replaceChildren(...captures.map(c => h('div', {class: 'item'}, h('b', {dir: 'ltr'}, c.name.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3 $4:$5:$6 UTC')),
+      h('div', {class: c.problems.length ? 'bad' : 'good'}, c.problems.length ? '⚠ ' + T("changed since the capture") : '✓ ' + T("unchanged, files: {n}", {n: c.files})), ...c.problems.slice(0, 20).map(p => h('div', {class: 'small any'}, `${p.file}: ${p.problem}`)),
+      h('div', {class: 'small muted'}, T("Seal")), h('code', {class: 'any small', dir: 'ltr'}, c.seal), h('div', {class: 'row'}, h('button', {onclick: act(() => copy(c.seal))}, T("Copy"))))), captures.length ? h('p', {class: 'muted small'}, T("Send this seal to yourself or somebody you trust now. It later proves that the folder was not changed after this moment.")) : h('p', {class: 'muted'}, T("Nothing has been captured for this scan yet.")));
+  };
+  box.append(h('p', {class: 'muted'}, T("Saves the pages of confirmed accounts, their pictures and screenshots, with times and checksums, inside the folder of a saved scan.")));
+  if (!saved.length) { box.append(h('p', {}, T("Nothing is saved yet. Press Save next to a finished scan."))); return; }
+  const pick = h('select', {onchange: act(async e => { values.folder = e.target.value; await list(); })}, saved.map(s => h('option', {value: s.folder, selected: s.folder === values.folder}, `${s.title} · ${s.date}`)));
+  box.append(h('label', {class: 'field'}, h('span', {}, T("Scan")), pick), field(CHECK('screenshots', T("Take screenshots"), {needs: 'browser'}), values),
+    h('button', {class: 'primary go', onclick: act(async () => { const j = await api('capture', {folder: values.folder, screenshots: values.screenshots}); follow(j.id); await poll(); })}, T("Capture now")), h('button', {class: 'go', onclick: act(async () => { await list(); toast(T("Checked again")); })}, T("Check the captures")), out);
+  await list();
+}
+async function aiPage(box) {
+  const values = drafts.ai = drafts.ai || {}, out = h('div'), people = peopleScans(), models = h('select', {'aria-label': T("Model"), onchange: e => { values.model = e.target.value; }}), state = h('p', {class: 'muted small any'});
+  box.append(h('p', {class: 'muted'}, T("A language model on this computer writes a short summary of a search. Nothing is sent to the internet: only addresses on this computer are accepted.")));
+  if (!people.length) { box.append(h('p', {}, T("Search for a username first, or open a saved scan."))); return; }
+  if (!people.some(j => j.id === values.job)) values.job = people.at(-1).id;
+  const look = act(async () => {
+    models.replaceChildren(); go.disabled = true; state.textContent = '';
+    try { const r = await api('models', {server: values.server}); if (!r.models.includes(values.model)) values.model = r.models[0]; models.replaceChildren(...r.models.map(m => h('option', {value: m, selected: m === values.model}, m))); go.disabled = !r.models.length; if (!r.models.length) state.textContent = T("No model is installed. With Ollama, for example: {command}", {command: 'ollama pull qwen3:8b'}); }
+    catch (e) { if (!e.known) throw e; state.textContent = e.message; }
+  });
+  const go = h('button', {class: 'primary go', disabled: true, onclick: act(async () => {
+    go.disabled = true; out.replaceChildren(h('p', {class: 'muted'}, T("The model is writing. This can take minutes.")));
+    try { const r = await api('summary', values); out.replaceChildren(h('div', {class: 'item written', dir: 'auto'}, r.text), h('p', {class: 'small'}, '⚠ ' + T("Written by an AI model. It can be wrong: check it against the accounts.")), h('button', {onclick: act(() => copy(r.text))}, T("Copy"))); }
+    catch (x) { out.replaceChildren(); throw x; } finally { go.disabled = false; }
+  })}, T("Write the summary"));
+  box.append(field({kind: 'select', name: 'job', label: T("Scan"), options: people.map(j => [j.id, j.title])}, values), field(TEXT('server', T("Address of the model"), {ltr: true, hint: 'http://127.0.0.1:11434'}), values),
+    h('button', {onclick: look}, T("Find the models")), h('label', {class: 'field'}, h('span', {}, T("Model")), models), state, go, out);
+  await look();
+}
+async function assistantPage(box) {
+  const {config} = await api('assistant');
+  box.append(h('p', {class: 'muted'}, T("AI programs such as Claude Desktop can use OsintPeek themselves (Model Context Protocol). They can search, read profiles and read your saved scans, but change nothing.")),
+    h('p', {class: 'item'}, '⚠ ' + T("What they look up goes to the AI model that they use, usually on the internet.")), h('p', {}, T("Add this to the settings of the AI program:")), h('pre', {class: 'code', dir: 'ltr', tabIndex: 0}, config), h('button', {class: 'primary go', onclick: act(() => copy(config))}, T("Copy")));
+}
+async function openSaved(folder) {
+  const j = await api('open', {folder}); delete seen[j.id]; graph.era = 0; again = j.id; follow(j.id); mode('results');
+  if (document.body.dataset.tab !== 'graph') tab('cards');
+  await poll();
+}
+async function removeSaved(list) { // asks first; true when something was deleted
+  const one = list.length === 1;
+  if (!list.length || !await choose(one ? T("Delete this scan?") : T("Delete {n} saved searches?", {n: list.length}), one ? h('p', {class: 'any'}, T("“{name}” will be deleted permanently, including its pictures.", {name: list[0].title}))
+    : h('div', {}, h('p', {}, T("They will be deleted permanently, including their pictures:")), h('ul', {class: 'some'}, list.map(s => h('li', {class: 'any'}, h('bdi', {}, s.title), ' ', h('bdi', {class: 'muted small', dir: 'ltr'}, s.date))))), [[true, T("Delete"), 'danger']], T("Cancel"))) return false;
+  try { for (const s of list) S.saved = (await api('delete', {folder: s.folder})).saved; } finally { await poll(); }
+  toast(T("Deleted")); return true;
+}
+async function savedPage(box) {
+  S.saved = await api('saved');
+  box.append(h('p', {class: 'muted any'}, T("Folder: {path}", {path: ltr(S.results)})));
+  if (!S.saved.length) box.append(h('p', {}, T("Nothing is saved yet. Press Save next to a finished scan.")));
+  const chosen = new Set(), ticks = [], several = h('button', {class: 'danger', onclick: act(() => away(S.saved.filter(s => chosen.has(s.folder))))}), all = h('input', {type: 'checkbox', onchange: () => { for (const [s, tick] of ticks) { tick.checked = all.checked; all.checked ? chosen.add(s.folder) : chosen.delete(s.folder); } count(); }});
+  const away = async list => { try { if (await removeSaved(list)) show('saved'); } catch (e) { show('saved'); throw e; } };
+  const count = () => { several.disabled = !chosen.size; several.textContent = chosen.size ? T("Delete selected ({n})", {n: chosen.size}) : T("Delete selected"); all.checked = chosen.size === S.saved.length; all.indeterminate = chosen.size > 0 && !all.checked; };
+  if (S.saved.length > 1) { box.append(h('div', {class: 'manysaved'}, h('label', {}, all, T("Select all")), several)); count(); }
+  for (const s of S.saved) {
+    const tick = h('input', {type: 'checkbox', 'aria-label': T("Select {name}", {name: s.title}), onchange: () => { tick.checked ? chosen.add(s.folder) : chosen.delete(s.folder); count(); }});
+    ticks.push([s, tick]);
+    box.append(h('div', {class: 'item'}, h('div', {class: 'savedname'}, S.saved.length > 1 && tick, h('b', {class: 'any', dir: 'auto'}, s.title)),
+    h('div', {class: 'muted small'}, `${s.kind === 'domain' ? T("Domain") : T("People")} · ${s.date}`), h('div', {class: 'row'},
+      h('button', {class: 'primary', onclick: act(() => openSaved(s.folder))}, T("Open")),
+      h('button', {title: T("Checks again what could not be checked, and finds changes"), onclick: act(async () => { const j = await api('resume', {folder: s.folder}); follow(j.id); await poll(); })}, T("Check again")),
+      h('button', {class: 'danger', onclick: act(() => away([s]))}, T("Delete")))));
+  }
+}
+async function comparePage(box) {
+  S.saved = await api('saved');
+  const values = drafts.compare = drafts.compare || {}, out = h('div');
+  box.append(h('p', {class: 'muted'}, T("Shows what changed between two saved scans of the same target.")),
+    field({kind: 'saved', name: 'old', label: T("Older scan")}, values), field({kind: 'saved', name: 'new', label: T("Newer scan")}, values),
+    h('button', {class: 'primary go', onclick: act(async () => {
+      const r = await api('diff', values);
+      out.replaceChildren(h('h3', {}, T("Changes") + ': ' + r.changes.length), changeList(r.changes), r.unknown ? h('p', {class: 'muted'}, T("Could not be compared (blocked in one of the scans): {n}", {n: r.unknown})) : '');
+    })}, T("Compare")), out);
+}
+const changeList = list => h('div', {}, list.map(c => h('div', {class: 'item any'}, h('b', {dir: 'auto'}, c.target), h('div', {}, c.change), h('div', {class: 'muted small', dir: 'auto'}, [c.old, c.new].filter(Boolean).join(' → ')))));
+const FORMAT = () => ({json: 'JSON', csv: 'CSV', html: T("Web page"), graph: T("Graph (JSON)"), xlsx: 'Excel', md: 'Markdown', txt: T("List of links"), ndjson: 'NDJSON', neo4j: 'Neo4j', graphml: 'GraphML (Gephi)', pdf: 'PDF'});
+async function sharePage(box) {
+  S.saved = await api('saved');
+  const values = drafts.share = {redact: true, formats: ['json', 'csv', 'html', 'graph'], ...drafts.share}, out = h('p', {class: 'any'});
+  box.append(h('p', {class: 'muted'}, T("Writes the reports of a saved scan to a new folder, without the raw data.")), field({kind: 'saved', name: 'folder', label: T("Scan")}, values),
+    field(CHECK('redact', T("Remove e-mails, phone numbers, places, work details and pictures")), values),
+    h('fieldset', {}, h('legend', {}, T("File formats")), S.formats.map(f => h('label', {class: 'check'}, h('input', {type: 'checkbox', checked: values.formats.includes(f), disabled: f === 'pdf' && !S.browser, onchange: e => { values.formats = S.formats.filter(x => x === f ? e.target.checked : values.formats.includes(x)); }}), FORMAT()[f] || f))),
+    h('p', {class: 'muted small'}, T("Usernames, names and links stay, so read the copy before you share it.")),
+    h('button', {class: 'primary go', onclick: act(async () => { if (!values.formats.length) { toast(T("Choose a file format")); return; } out.textContent = T("Loading…"); let r; try { r = await api('export', values); } catch (e) { out.textContent = ''; throw e; } out.textContent = T("Saved") + ': ' + ltr(r.path); })}, T("Make the copy")), out);
+}
+async function programPage(box) {
+  const wait = h('p', {class: 'muted'}, T("Testing…")); box.append(h('p', {class: 'muted'}, `OsintPeek ${S.version}`), wait);
+  const {parts, removable} = await api('program'); wait.remove();
+  const missing = parts.filter(p => !p.works && p.id !== 'window').map(p => p.id), busy = jobs.some(j => j.feature === 'setup' && j.status === 'running');
+  box.append(...parts.map(p => h('div', {class: 'item'}, h('b', {class: p.works ? 'good' : 'bad'}, p.works ? '✓ ' : '✗ '), p.name, ' ', h('span', {class: 'muted small'}, p.works ? T("works") : T("missing")))));
+  if (missing.length) box.append(h('button', {class: 'primary go', disabled: busy, onclick: act(async () => { const j = await api('run', {feature: 'setup', params: {parts: missing}}); follow(j.id); await poll(); show('program'); })}, busy ? T("Installing…") : T("Install what is missing")));
+  if (removable) box.append(h('h3', {}, T("Remove OsintPeek")), h('p', {class: 'muted'}, T("The program and its downloads are deleted. Your saved searches stay.")), h('button', {class: 'danger', onclick: act(async () => {
+    if (!await ask(T("Remove OsintPeek from this computer?"), T("Searches that you have not saved are lost."), T("Remove"), true)) return;
+    closed = true; await api('remove', {});
+  })}, T("Remove")));
+}
+async function sitesPage(box) {
+  const out = h('div'), info = h('p', {class: 'muted'}, T("Loading…"));
+  let turn = 0;
+  const view = async q => {
+    const mine = ++turn, r = await api('sites', undefined, {q});
+    if (mine !== turn) return;
+    info.textContent = T("Quick: {quick} sites. Normal: {normal}. Full: {full}.", r.depths);
+    out.replaceChildren(h('p', {class: 'small muted'}, T("Matches: {n}", {n: r.count})), ...r.sites.slice(0, 80).map(s => h('div', {class: 'item'}, h('b', {}, s.name), ' ', h('span', {class: 'tag'}, s.category), ' ', h('span', {class: 'muted small'}, s.countries.join(' ')), h('div', {class: 'muted small any', dir: 'ltr'}, s.url), h('button', {class: 'link small', onclick: act(async e => { const at = e.target, name = await prompt(T("Also look up this username (optional)"), '', false, T("Test")); if (name === null) return; at.disabled = true; at.textContent = T("Testing"); try { at.replaceWith(explained(await api('explain', {site: s.name, username: name}))); } catch (x) { at.disabled = false; at.textContent = T("Test this site"); throw x; } })}, T("Test this site")))));
+  };
+  const explained = r => h('div', {class: 'small'}, h('p', {class: r.good ? 'good' : 'bad'}, r.advice), r.tests.map(x => h('div', {}, h('b', {dir: 'auto'}, x.username), ' ', h('span', {class: 'tag ' + x.code}, x.status), h('div', {class: 'muted'}, x.why))), pairs(r.rule));
+  const maintain = (feature, label) => h('button', {onclick: act(async () => { const j = await api('run', {feature}); follow(j.id); await poll(); })}, label);
+  if (S.list_age > 60) box.append(h('p', {class: 'item'}, T("The site list is {n} days old. Update it for better results.", {n: S.list_age})));
+  box.append(info, h('div', {class: 'row'}, maintain('sites_update', T("Update the site list")), maintain('sites_check', T("Test the built-in sites"))),
+    h('label', {class: 'check'}, h('input', {type: 'checkbox', checked: S.site_care, onchange: act(async e => { const on = e.target.checked; try { await api('care', {on}); S.site_care = on; } catch (x) { e.target.checked = !on; throw x; } })}), h('span', {}, T("Look after the list by itself: once a day, while the program is open, test 300 sites, drop those that fail and bring back those that work again"))), S.last_check ? h('p', {class: 'muted small'}, T("Last test: {date}", {date: new Date(S.last_check * 1000).toLocaleDateString(S.language)})) : '',
+    h('label', {class: 'field'}, h('span', {}, T("Find a site")), h('input', {type: 'search', oninput: e => { clearTimeout(view.wait); view.wait = setTimeout(act(() => view(e.target.value)), 250); }})), out);
+  await view('');
+}
+function sourcesPage(box) {
+  box.append(h('p', {class: 'muted'}, T("Outside services that are asked for information. Switch off the ones you do not want.")));
+  let kind = '';
+  for (const s of S.sources) {
+    if (s.kind !== kind) box.append(h('h3', {}, kind = s.kind));
+    box.append(h('label', {class: 'check'}, h('input', {type: 'checkbox', checked: s.on, onchange: act(async e => {
+      const on = e.target.checked;
+      try { await api('source', {name: s.name, on}); s.on = on; } catch (x) { e.target.checked = !on; throw x; }
+    })}), h('span', {}, s.name)));
+  }
+}
+function networkPage(box) {
+  const values = {concurrency: S.speed.concurrency, rate: S.speed.rate};
+  box.append(h('form', {onsubmit: act(async e => {
+    e.preventDefault(); const r = await api('network', values); S.proxies = r.proxies; S.speed = {concurrency: values.concurrency, rate: values.rate}; toast(T("Settings applied")); show('network');
+  })}, h('p', {class: 'muted'}, T("Applies until the program is closed. High values lead to more blocked sites.")),
+    field({kind: 'number', name: 'concurrency', label: T("Requests at once"), min: 1, max: 200}, values), field({kind: 'number', name: 'rate', label: T("Requests per second to one site"), min: 1, max: 20}, values),
+    h('label', {class: 'field'}, h('span', {}, T("Proxies, one per line")), h('textarea', {dir: 'ltr', placeholder: 'socks5://127.0.0.1:9050', spellcheck: false, oninput: e => { values.proxies = e.target.value; }}), h('span', {class: 'muted small'}, S.proxies ? T("Proxies in use: {n}. Leave empty to keep them.", {n: S.proxies}) : T("None in use. They are not written to the settings."))),
+    h('button', {class: 'primary go'}, T("Apply")), S.proxies ? h('button', {type: 'button', class: 'go', onclick: act(async () => { S.proxies = (await api('network', {...values, proxies: ''})).proxies; show('network'); })}, T("Stop using proxies")) : ''));
+}
+

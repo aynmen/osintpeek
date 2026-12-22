@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+# Not a file of the package itself: osintpeek-linux.run writes the same one, and dpkg would then stop to ask.
+# AppArmor before version 4 neither knows nor needs this profile.
+if [ "$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
+    cp /usr/share/osintpeek/apparmor /etc/apparmor.d/osintpeek
+    chmod 644 /etc/apparmor.d/osintpeek
+    if command -v apparmor_parser >/dev/null && [ -d /sys/kernel/security/apparmor ]; then
+        apparmor_parser -r /etc/apparmor.d/osintpeek 2>/dev/null || true
+    fi
+fi
