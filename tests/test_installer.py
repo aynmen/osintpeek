@@ -31,6 +31,7 @@ def run(home, *args):
                           stdin=subprocess.DEVNULL)
 
 
+@linux
 @pytest.mark.parametrize("shell", ["sh", "bash", "dash", "busybox"])
 def test_every_shell_can_read_it(shell):
     if not shutil.which(shell):
