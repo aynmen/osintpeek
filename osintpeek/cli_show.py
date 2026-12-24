@@ -22,10 +22,19 @@ class TerminalProgress(Progress):
     def stage(self, label: str, total: int):
         with common.progress_bar() as bar:
             task = bar.add_task(label, total=total)
-            yield lambda: bar.advance(task)
+            done = 0
+            common.tell_window(label, 0, total)
+
+            def advance() -> None:
+                nonlocal done
+                done += 1
+                bar.advance(task)
+                common.tell_window(label, done, total)
+
+            yield advance
 
     def busy(self, label: str):
-        return console.status(escape(label))
+        return common.status(label)
 
     def found(self, result: Result) -> None:
         print_hit(result)
@@ -45,7 +54,7 @@ def print_hit(result: Result) -> None:
     if result.keywords:
         match += f" [bold green]({escape(', '.join(result.keywords))})[/]"
     if result.found_via:
-        match += f" [dim]{t('via')} {escape(result.found_via)}[/]"
+        match += f" [dim]{t('via')} {escape(site_label(result.found_via))}[/]"
     console.print(f"[{STYLE[label]}]{t(label):<9}[/] {result.score:>3}  "
                   f"{escape(site_label(result.site))}: "
                   f"{escape(result.url)}{match}", soft_wrap=True, highlight=False)
@@ -62,11 +71,12 @@ def print_trail(steps: list[dict]) -> None:
 
 _LEVEL = {"confirmed": "bold green", "likely": "cyan", "review": "yellow"}
 
+
 def print_facts(facts: dict[str, list[dict]]) -> None:
     for name, values in facts.items():
         for item in values[:4]:
             console.print(f"    [bold]{t(name)}[/]: {escape(item['value'][:200])} "
-                          f"[dim]({escape(', '.join(item['sites'][:4]))})[/]",
+                          f"[dim]({escape(site_label(', '.join(item['sites'][:4])))})[/]",
                           highlight=False, soft_wrap=True)
 
 
@@ -74,7 +84,7 @@ def identities(results: list[Result], groups: list[dict]) -> None:
     for number, group in enumerate(groups[:10], 1):
         console.print(f"\n[bold]{t('Same owner')} {number}[/]", highlight=False)
         for level, style in _LEVEL.items():
-            accounts = [f"{a['site']}: {a['username']} ({a['score']})"
+            accounts = [f"{site_label(a['site'])}: {a['username']} ({a['score']})"
                         for a in group["accounts"] if a["level"] == level]
             if accounts:
                 console.print(f"    [{style}]{t(level)}[/]: {escape(', '.join(accounts))}",
@@ -89,7 +99,7 @@ def identities(results: list[Result], groups: list[dict]) -> None:
         console.print(f"\n[bold]{t('Not linked to any other account')}[/] — "
                       + t("may be different people"))
         for r in alone[:25]:
-            console.print(f"  {escape(r.site)}: {escape(r.username)}", highlight=False)
+            console.print(f"  {escape(site_label(r.site))}: {escape(r.username)}", highlight=False)
             print_facts({k: [{**v[0], "sites": [r.site]}] for k, v in collect_facts([r]).items()})
         if len(alone) > 25:
             console.print("  … " + t("more in the report: {n}", n=len(alone) - 25))

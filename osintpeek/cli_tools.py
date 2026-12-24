@@ -56,8 +56,10 @@ def compare_folders(first: Path, second: Path) -> tuple[list[dict], int]:
     with old:
         new_run, new = open_scan(second)
         with new:
-            if old_run.get("domain") != new_run.get("domain"):
+            if ("domain" in old_run) != ("domain" in new_run):
                 raise UsageError(t("the two folders hold different kinds of scans"))
+            if old_run.get("domain") != new_run.get("domain"):
+                raise UsageError(t("the two scans are about different domains"))
             if "domain" in old_run:
                 changes = compare_domains({s.name: s.to_dict() for s in _subdomains(old)},
                                           [s.to_dict() for s in _subdomains(new)])
@@ -90,16 +92,16 @@ def cmd_export(args) -> int:
     if "domain" in run:
         found = [Subdomain(**clean(s.to_dict())) for s in subdomains]
         kept = {k: v for k, v in saved_meta(args.folder).items()
-                if k in ("registration", "records", "advice", "readme_mentions", "related_accounts")}
+                if k in ("registration", "records", "advice", "leaks", "readme_mentions", "related_accounts")}
         meta |= {**clean(kept), "domain": run["domain"], "scope": run["scope"],
                  "changes": clean(history)}
         common.save_reports(write_domain_reports, found, meta, args.output, args.format)
     else:
         # Linking needs the full data; only its outcome is redacted.
         kept = {k: v for k, v in saved_meta(args.folder).items()
-                if k in ("packages", "emails", "manual_links", "trail", "owners")}
+                if k in ("packages", "emails", "manual_links", "trail", "owners", "recent_posts", "companies")}
         if args.redact:  # a list of removed addresses would be of no use
-            for key in ("emails", "trail", "owners"):
+            for key in ("emails", "trail", "owners", "recent_posts", "companies"):
                 kept.pop(key, None)
         meta |= clean({**kept, "usernames": run["usernames"], "full_name": run["full_name"],
                        "identities": group_accounts(results), "indicators": indicators(results)})

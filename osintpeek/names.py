@@ -53,30 +53,23 @@ _LATIN_SPECIAL = str.maketrans({"ß": "ss", "ø": "o", "ł": "l", "đ": "d", "æ
 
 
 _SOUNDS = {
-
     "ب": "[bp]{1,2}", "ت": "t{1,2}", "ث": "(?:th|s|t)", "ج": "(?:dj|[jg]{1,2})", "ح": "[h7]{1,2}",
     "خ": "(?:kh|k|5)",
-
     "د": "d{1,2}", "ذ": "(?:th|dh|z|d)", "ر": "r{1,2}", "ز": "z{1,2}", "س": "(?:ss?|c)", "ش": "(?:sh|ch)",
     "ص": "s{1,2}",
-
     "ض": "(?:dh|dd?)", "ط": "t{1,2}", "ظ": "(?:dh|th|z)", "ع": "(?:[aeiou3]{1,2})?", "غ": "(?:gh|g)",
     "ف": "(?:ff?|ph|v)",
     "ق": "(?:[qkgc])", "ك": "(?:kk?|c|q)", "ل": "l{1,2}", "م": "m{1,2}", "ن": "n{1,2}", "ه": "h", "ى": "[aiy]",
     "و": "(?:w{1,2}|v|oo|ou|ow|aw|u|o)", "ي": "(?:y{1,2}|ee|ei|ai|ay|ey|ie|i|e)", "ء": "", "ة": "[aeht]{1,2}"}
 # Cyrillic and Greek have usual Latin letters. Other scripts are searched for as they are written.
 _ROMAN = str.maketrans(dict(zip(
-
     "абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґў", ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y",
     "k", "l", "m",
-
     "n", "o", "p", "r", "s", "t", "u", "f", "kh", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya",
     "i", "yi",
     "ye", "g", "u"], strict=True)) | dict(zip(
-
     "αβγδεζηθικλμνξοπρσςτυφχψωάέήίόύώϊϋ", ["a", "v", "g", "d", "e", "z", "i", "th", "i", "k", "l", "m",
     "n", "x", "o",
-
     "p", "r", "s", "s", "t", "y", "f", "ch", "ps", "o", "a", "e", "i", "i", "o", "y", "o", "i",
     "y"], strict=True)))
 _OTHER_SCRIPT = re.compile("[\u0370-\u052f]")

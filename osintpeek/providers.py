@@ -1,9 +1,9 @@
 """One interface for every outside data source, so that each can be switched off.
 
 To add a source, subclass BaseProvider and add an instance to `PACKAGES`,
-`REGISTRATION` or `NETWORK`; subdomain sources are listed in domains.py and
-name-search sources in people.py. All of them ask public, documented or openly
-readable pages, without an account.
+`REGISTRATION` or `NETWORK`; subdomain sources are listed in domains.py,
+name-search sources in people.py, posts and registers in open_records.py. All of
+them ask public, documented or openly readable pages, without an account.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import httpx
 
 from . import i18n
 from .net import parse_retry_after
+from .verifier import used_up
 
 log = logging.getLogger("osintpeek")
 SOURCE_DEADLINE = 45.0  # seconds for one source, all attempts together
@@ -47,7 +48,8 @@ async def ask(client: httpx.AsyncClient, target: str, query, deadline: float | N
         except (httpx.TimeoutException, asyncio.TimeoutError):
             why = "timeout"
         except httpx.HTTPStatusError as exc:
-            why = f"HTTP {exc.response.status_code}"
+            why = "limit reached" if exc.response.status_code in (403, 429) and used_up(exc.response.headers) \
+                else f"HTTP {exc.response.status_code}"
             asked = parse_retry_after(exc.response.headers.get("retry-after")) or 0
             if exc.response.status_code < 500 and exc.response.status_code != 429 or asked > deadline:
                 return why  # asking again would not help
@@ -161,11 +163,22 @@ class Rdap(BaseProvider):
     name, kind = "RDAP", "registration"
 
     async def query(self, client, target):
-        data = await _json(client, f"https://rdap.org/domain/{target}")
+        name = target
+        while True:
+            try:
+                data = await _json(client, f"https://rdap.org/domain/{name}")
+                break
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code not in (400, 404):
+                    raise
+                if name.count(".") < 2:
+                    return {}  # not registered, or its registry does not tell
+                name = name.partition(".")[2]  # only the domain above a host is registered
         dates = {e.get("eventAction"): (e.get("eventDate") or "")[:10] for e in data.get("events", [])}
         registrar = next((v[3] for entity in data.get("entities", []) if "registrar" in entity.get("roles", [])
                           for v in entity.get("vcardArray", [None, []])[1] if v[0] == "fn"), "")
-        out = {"registrar": registrar, "registered": dates.get("registration", ""),
+        out = {"registered domain": name if name != target else "", "registrar": registrar,
+               "registered": dates.get("registration", ""),
                "expires": dates.get("expiration", ""), "updated": dates.get("last changed", ""),
                "name servers": ", ".join(sorted(n["ldhName"].lower().rstrip(".")
                                                 for n in data.get("nameservers", []) if n.get("ldhName")))}
@@ -211,17 +224,24 @@ REGISTRATION, NETWORK, ARCHIVE = Rdap(), RipeStat(), ProfileArchive()
 def catalogue() -> dict[str, str]:
     """Every source that can be switched off, with its kind."""
     from .domains import SOURCES
+    from .open_records import FEEDS, LEAKS, REGISTERS
     from .owner import OWNER_SOURCES
     from .people import PROVIDERS
+    from .picture_search import ENGINE
 
     return {**dict.fromkeys(SOURCES, "subdomains"),
-            **{p.name: p.kind for p in (REGISTRATION, NETWORK, *PACKAGES, ARCHIVE, *OWNER_SOURCES)},
+            **{p.name: p.kind for p in (REGISTRATION, NETWORK, *PACKAGES, ARCHIVE, *FEEDS, *REGISTERS, LEAKS,
+                                        *OWNER_SOURCES)},
+            ENGINE: "picture search",
             **{f"{p.name} (name search)": "name search" for p in PROVIDERS}}
 
 
 def find_source(text: str) -> str:
     """The exact name of a source. Raises KeyError."""
-    return {n.lower(): n for n in catalogue()}[text.strip().lower()]
+    names = {n.lower(): n for n in catalogue()}
+    if text.strip().lower() not in names:
+        raise KeyError(text.strip())
+    return names[text.strip().lower()]
 
 
 def disabled_sources() -> set[str]:

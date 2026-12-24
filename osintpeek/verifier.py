@@ -28,11 +28,13 @@ CHALLENGE_TITLE = re.compile(
     r"just a moment|attention required|are you (a )?(human|robot)|verify (that )?you are|"
     r"security (check|verification)|access (to this page has been )?denied|captcha|"
     r"checking your browser|one more step|pardon our interruption|unusual traffic|"
-    r"client challenge|bot verification", re.I)
+    r"client challenge|bot verification|security measure", re.I)
+LOGIN_HOST = re.compile(r"^(sso|login|signin|auth|passport|accounts?)\.", re.I)
 # Only strings that belong to interstitials. Ordinary pages embed reCAPTCHA too.
 CHALLENGE_BODY = (
     "/cdn-cgi/challenge-platform/h/", "cf-chl-", "_cf_chl_opt", "px-captcha",
     "geo.captcha-delivery.com", "awswafcaptcha", "_incapsula_resource", "sgcaptcha",
+    "/_fs-ch-",
 )
 LOGIN_PATH = re.compile(
     r"/(log[-_]?in|sign[-_]?in|sign[-_]?up|auth|register|accounts?/login|authwall|"
@@ -43,7 +45,7 @@ SOFT_404 = re.compile(
     r"\bnot found\b|no such (user|page|account)|"
     r"(can.t|cannot|couldn.t|could not) (find|be found)|nothing (here|found)|"
     r"page (isn.t|is not) available|الصفحة غير موجودة|page introuvable|"
-    r"seite nicht gefunden|página no encontrada|страница не найдена", re.I)
+    r"seite nicht gefunden|página no encontrada|страница не найдена|\A\s*error( page)?\s*$", re.I | re.M)
 
 _AVATAR_KEYS = ("avatar_url", "avatar", "profile_image", "profile_image_url", "icon_img", "picture")
 _NAME_KEYS = ("display_name", "displayName", "name", "full_name", "fullname")
@@ -148,6 +150,11 @@ def visible_text(html: str) -> str:
     return unescape(text)
 
 
+def used_up(headers) -> bool:
+    """The site counts requests, as GitHub does by the hour, and this computer has none left."""
+    return str(headers.get("x-ratelimit-remaining", "")).strip() == "0"
+
+
 def is_challenge(response: Response) -> bool:
     if "challenge" in response.headers.get("cf-mitigated", ""):
         return True
@@ -173,7 +180,8 @@ def _redirect_kind(response: Response, username: str) -> str | None:
     old_host, new_host = ((p.hostname or "").removeprefix("www.") for p in (old, new))
     if (old_host, old_path) == (new_host, new_path):
         return None  # http->https, www, or trailing slash
-    if LOGIN_PATH.search(new.path) and not LOGIN_PATH.search(old.path):
+    if LOGIN_PATH.search(new.path) and not LOGIN_PATH.search(old.path) \
+            or LOGIN_HOST.search(new_host) and not LOGIN_HOST.search(old_host):
         return "login"
     if re.fullmatch(r"(/[a-z]{2}([-_][a-z]{2})?)?(/(home|index)(\.\w+)?)?", new_path):
         # user.example.com -> user.com is a blog with its own domain, while
@@ -222,6 +230,7 @@ def verify(site: Site, username: str, response: Response, full_name: str | None 
               or body.strip() in site.absent_body)
     status_present = status in site.present_status
     status_absent = status in site.absent_status
+    refused = "limit_reached" if status in (403, 429) and used_up(response.headers) else f"http_{status}"
 
     # Layer 1: a page that says nothing about the account either way.
     if not present and not absent and is_challenge(response):
@@ -234,18 +243,18 @@ def verify(site: Site, username: str, response: Response, full_name: str | None 
     if not present and any(t.lower() in lowered for t in site.block_text):
         return done(Status.BLOCKED, "search_unavailable")
     if not present and site.present_text and status in BLOCK_STATUS and not status_absent:
-        return done(Status.BLOCKED, f"http_{status}")
+        return done(Status.BLOCKED, refused)
 
     # Layer 3: status codes.
     if status_absent and not status_present:
         if status in BLOCK_STATUS and site.absent_text:
-            return done(Status.BLOCKED, f"http_{status}")  # expected marker is missing
+            return done(Status.BLOCKED, refused)  # expected marker is missing
         return done(Status.NOT_FOUND, f"http_{status}")
     if not status_present:
         if status in (404, 410):
             return done(Status.NOT_FOUND, f"http_{status}")
         if status in BLOCK_STATUS:
-            return done(Status.BLOCKED, f"http_{status}")
+            return done(Status.BLOCKED, refused)
         if status >= 500:
             return done(Status.ERROR, f"http_{status}")
 

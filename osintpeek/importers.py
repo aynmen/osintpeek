@@ -6,6 +6,7 @@ WhatsMyName: CC BY-SA 4.0. Sherlock and Maigret: MIT.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 
 from .sites import FULL, NORMAL, PLACEHOLDER, Site, SiteError
@@ -85,7 +86,8 @@ def convert_maigret(data: dict) -> list[Site]:
             engine = entry.get("engine")
             e = {**(engines[engine].get("site") or {}), **entry} if engine else entry
             # Only usernames can be searched, not numeric IDs and the like.
-            if e.get("type", "username") != "username" or e.get("protocol", "http") not in ("http", ""):
+            if e.get("type", "username") != "username" \
+                    or e.get("protocol", "http") not in ("http", "", "tor", "i2p"):
                 continue
             if e.get("activation") or e.get("requestPayload"):
                 continue  # needs a session token or a special request
@@ -94,6 +96,8 @@ def convert_maigret(data: dict) -> list[Site]:
                 return (text.replace("{urlMain}", (e.get("urlMain") or "").rstrip("/"))
                         .replace("{urlSubpath}", e.get("urlSubpath") or ""))
 
+            if re.search(r"//[^/]*\b[a-z2-7]{16}\.onion", fill(e["url"])):
+                continue  # the short addresses stopped working in 2021
             tags = _list(e.get("tags"))
             by_text = e.get("checkType") == "message"
             sites.append(Site(

@@ -6,7 +6,9 @@ import asyncio
 import logging
 import random
 import re
+import socket
 import string
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +16,7 @@ from dataclasses import replace
 from typing import Protocol
 
 from .extract import extract_profile, is_generic_name
-from .links import LinkResolver, lists_many_people
+from .links import LinkResolver, lists_many_people, says_nothing
 from .models import Confidence, Response, Result, Status
 from .names import shows_name
 from .net import FetchError
@@ -32,6 +34,10 @@ from .verifier import (
 )
 
 log = logging.getLogger("osintpeek")
+CROWDED_PAUSE = 0.6    # seconds between two sites on one crowded server
+CROWDED_AT_ONCE = 20   # such servers at the same time, so that silent ones leave connections to the rest
+CROWDED_SILENT = 2     # sites in a row without an answer: this server shuts us out
+
 
 class Fetcher(Protocol):
     async def fetch(self, site: Site, username: str) -> Response: ...
@@ -42,6 +48,8 @@ def random_username(site: Site, like: str = "") -> str | None:
 
     It copies the pattern of `like`: some sites treat "abc12" and "john.doe"
     differently, and then only a name of the same kind is a fair comparison."""
+    if site.id_type:  # numbers are given out in order, so a made-up one may well be somebody's
+        return random.choice(site.unused)
     letters, digits = string.ascii_lowercase, string.digits
     if like:
         shape = "".join(random.choice(digits) if c.isdigit() else random.choice(letters)
@@ -59,6 +67,24 @@ def random_username(site: Site, like: str = "") -> str | None:
         if site.accepts(name):
             return name
     return None
+
+
+async def by_server(hosts: list[str], look_up: bool = True) -> dict[str, list[str]]:
+    """These hosts by the server behind them. Without `look_up` (behind a proxy, which must not be passed by)
+    in a few equal parts."""
+    async def server(host: str) -> str:
+        if not look_up:
+            return str(zlib.crc32(host.encode()) % 16)
+        try:
+            found = await asyncio.get_running_loop().getaddrinfo(host, 443, family=socket.AF_INET)
+            return found[0][4][0]
+        except OSError:
+            return host
+
+    out: dict[str, list[str]] = defaultdict(list)
+    for host, address in zip(hosts, await asyncio.gather(*map(server, hosts)), strict=True):
+        out[address].append(host)
+    return out
 
 
 class Scanner:
@@ -88,23 +114,48 @@ class Scanner:
 
         # One queue per host, so a slow or limited site delays only its own jobs.
         queues: dict[str, list[tuple[Site, str]]] = defaultdict(list)
+        crowded: dict[str, list[tuple[Site, str]]] = defaultdict(list)
         for site, username in jobs:
-            queues[site.host].append((site, username))
+            (crowded if site.crowded else queues)[site.host].append((site, username))
         # Hosts that are merely waiting must not use up the places of busy ones,
         # hence more places than connections. The limit bounds memory use.
         places = asyncio.Semaphore(self._concurrency * 4)
 
+        few = asyncio.Semaphore(CROWDED_AT_ONCE)
+
+        def done(result: Result) -> None:
+            on_result(result)
+            self._pending[result.site] -= 1
+            if not self._pending[result.site]:  # pages are large: free them early
+                self._controls.pop(result.site, None)
+
         async def host(queue: list[tuple[Site, str]]) -> None:
             async with places:
                 for site, username in queue:
-                    on_result(await self.check(site, username))
-                    self._pending[site.name] -= 1
-                    if not self._pending[site.name]:  # pages are large: free them early
-                        self._controls.pop(site.name, None)
+                    done(await self.check(site, username))
+
+        async def server(hosts: list[str]) -> None:
+            """Servers with thousands of sites shut out whoever asks for many of them at once."""
+            silent = 0
+            async with few:
+                for site, username in (job for name in hosts for job in crowded[name]):
+                    if silent >= CROWDED_SILENT:
+                        done(Result(username, site.name, site.profile_url(username), Status.ERROR,
+                                    category=site.category, reasons=["skipped_after_repeated_failures"],
+                                    via_browser=self._via_browser))
+                        continue
+                    result = await self.check(site, username)
+                    silent = silent + 1 if "timeout" in result.reasons else 0
+                    done(result)
+                    await asyncio.sleep(CROWDED_PAUSE)
 
         async with asyncio.TaskGroup() if hasattr(asyncio, "TaskGroup") else _Gather() as group:
             for queue in queues.values():
                 group.create_task(host(queue))
+            if crowded:  # beside the others, so that neither kind waits for the other
+                direct = not getattr(self._fetcher, "proxied", False)
+                for hosts in (await by_server(list(crowded), direct)).values():
+                    group.create_task(server(hosts))
 
     async def check(self, site: Site, username: str) -> Result:
         def simple(status: Status, reason: str) -> Result:
@@ -180,19 +231,23 @@ class Scanner:
                 profile.facts.pop("name", None)
             if result.confidence is not Confidence.CONFIRMED or for_children(site.name):
                 profile.facts.pop("email", None)
-            if profile.avatar:
+            if profile.avatar and not site.network:  # it could tell an onion site who is looking
                 result.metadata["avatar"] = profile.avatar
             for key, value in profile.facts.items():
                 result.facts.setdefault(key, value)
             urls += [*profile.links, *stated_links(profile.facts.get("bio", ""))]
             own += profile.me
+        if site.leads_to:
+            if match := re.search(site.leads_to[1], "\n".join([response.url, *(p.text for p in pages)])):
+                urls.append(site.leads_to[0].replace("{username}", match[1]))
         if self._resolver:
             result.links = [x for x in self._resolver.resolve(urls, site)
                             if (x["site"], x["username"].lower()) != (site.name, name.lower())]
             if not for_children(site.name):
                 accounts = {(x["site"], x["username"].lower()) for x in result.links} | {(site.name, name.lower())}
                 result.pages = [u for u in dict.fromkeys(urls) if not any(
-                    (s.name, n.lower()) in accounts for n, s in self._resolver.candidates(u))][:10]
+                    (s.name, n.lower()) in accounts for n, s in self._resolver.candidates(u))
+                    and not says_nothing(u, site)][:10]
             website = next(filter(self._resolver.is_personal_site, own), None)
             if website:
                 result.facts.setdefault("website", website)

@@ -203,11 +203,12 @@
       "known": [
         "pg"
       ],
-      "absent_text": [
-        "No such user."
-      ],
       "present_text": [
-        "created:"
+        "\"created\":"
+      ],
+      "probe_url": "https://hacker-news.firebaseio.com/v0/user/{username}.json",
+      "absent_body": [
+        "null"
       ]
     },
     {
@@ -294,7 +295,13 @@
         "ninja"
       ],
       "username_regex": "[A-Za-z0-9_]{3,25}",
-      "requires_browser": true
+      "requires_browser": true,
+      "present_text": [
+        "channel-info-content"
+      ],
+      "absent_text": [
+        "got a time machine, that content is unavailable"
+      ]
     },
     {
       "name": "TikTok",
@@ -754,7 +761,10 @@
         "Sorry, this page isn't available",
         "Profile isn't available"
       ],
-      "requires_browser": true
+      "requires_browser": true,
+      "present_text": [
+        "• Instagram photos and videos"
+      ]
     },
     {
       "name": "X (Twitter)",
@@ -790,7 +800,10 @@
         "zuck"
       ],
       "username_regex": "[A-Za-z0-9_.]{1,30}",
-      "requires_browser": true
+      "requires_browser": true,
+      "present_text": [
+        ") • Threads, Say more"
+      ]
     },
     {
       "name": "LinkedIn",
@@ -808,7 +821,11 @@
       "known": [
         "djkhaled305"
       ],
-      "username_regex": "[A-Za-z][A-Za-z0-9._-]{2,14}"
+      "username_regex": "[A-Za-z][A-Za-z0-9._-]{2,14}",
+      "present_text": [
+        " on Snapchat\""
+      ],
+      "requires_browser": true
     },
     {
       "name": "VK",
@@ -816,6 +833,329 @@
       "category": "social",
       "known": [
         "durov"
+      ]
+    },
+    {
+      "name": "Steam (number)",
+      "url": "https://steamcommunity.com/profiles/{username}",
+      "category": "gaming",
+      "id_type": "steam",
+      "known": [
+        "76561197960287930"
+      ],
+      "unused": [
+        "76561209999999999",
+        "76561209999999998"
+      ],
+      "present_text": [
+        "g_rgProfileData = {"
+      ],
+      "absent_text": [
+        "<title>Steam Community :: Error</title>"
+      ],
+      "leads_to": [
+        "https://steamcommunity.com/id/{username}",
+        "^https://steamcommunity\\.com/id/([\\w-]+)"
+      ]
+    },
+    {
+      "name": "VK (number)",
+      "url": "https://vk.com/id{username}",
+      "category": "social",
+      "id_type": "vk",
+      "known": [
+        "1"
+      ],
+      "unused": [
+        "99999999999",
+        "99999999998"
+      ],
+      "countries": [
+        "ru"
+      ],
+      "present_text": [
+        "\"can_access_closed\":"
+      ],
+      "absent_text": [
+        "\"error_msg\":\"Access denied: you cannot see content tabs of this user\""
+      ],
+      "leads_to": [
+        "https://vk.com/{username}",
+        "\"screen_name\":\"((?!id\\d)[\\w.]+)\""
+      ]
+    },
+    {
+      "name": "My.Mail.ru (VK number)",
+      "url": "https://my.mail.ru/vk/{username}",
+      "category": "social",
+      "id_type": "vk",
+      "known": [
+        "337779600"
+      ],
+      "unused": [
+        "99999999999"
+      ],
+      "countries": [
+        "ru"
+      ]
+    },
+    {
+      "name": "OK (number)",
+      "url": "https://ok.ru/profile/{username}",
+      "category": "social",
+      "id_type": "ok",
+      "known": [
+        "524140807468"
+      ],
+      "unused": [
+        "99999999999999",
+        "99999999999998"
+      ],
+      "countries": [
+        "ru"
+      ]
+    },
+    {
+      "name": "My.Mail.ru (OK number)",
+      "url": "https://my.mail.ru/ok/{username}",
+      "category": "social",
+      "id_type": "ok",
+      "known": [
+        "524140807468"
+      ],
+      "unused": [
+        "99999999999999"
+      ],
+      "countries": [
+        "ru"
+      ]
+    },
+    {
+      "name": "GitHub (number)",
+      "url": "https://api.github.com/user/{username}",
+      "category": "coding",
+      "id_type": "github",
+      "known": [
+        "583231"
+      ],
+      "unused": [
+        "999999999999",
+        "999999999998"
+      ],
+      "present_text": [
+        "\"login\":"
+      ],
+      "leads_to": [
+        "https://github.com/{username}",
+        "\"login\":\\s*\"([\\w-]+)\""
+      ]
+    },
+    {
+      "name": "Stack Overflow (number)",
+      "url": "https://stackoverflow.com/users/{username}",
+      "category": "coding",
+      "id_type": "stackoverflow",
+      "known": [
+        "22656"
+      ],
+      "unused": [
+        "999999999",
+        "999999998"
+      ]
+    },
+    {
+      "name": "osu! (number)",
+      "url": "https://osu.ppy.sh/users/{username}",
+      "category": "gaming",
+      "id_type": "osu",
+      "known": [
+        "2"
+      ],
+      "unused": [
+        "999999999",
+        "999999998"
+      ]
+    },
+    {
+      "name": "Deezer (number)",
+      "url": "https://www.deezer.com/profile/{username}",
+      "probe_url": "https://api.deezer.com/user/{username}",
+      "category": "music",
+      "id_type": "deezer",
+      "known": [
+        "2529"
+      ],
+      "unused": [
+        "99999999999999"
+      ],
+      "present_text": [
+        "\"link\":"
+      ],
+      "absent_text": [
+        "\"error\":"
+      ]
+    },
+    {
+      "name": "Bilibili (number)",
+      "url": "https://space.bilibili.com/{username}",
+      "probe_url": "https://api.bilibili.com/x/web-interface/card?mid={username}",
+      "category": "video",
+      "id_type": "bilibili",
+      "known": [
+        "2"
+      ],
+      "unused": [
+        "999999999999999"
+      ],
+      "countries": [
+        "cn"
+      ],
+      "present_text": [
+        "\"card\":{"
+      ],
+      "absent_text": [
+        "\"code\":-404"
+      ]
+    },
+    {
+      "name": "Blogger (number)",
+      "url": "https://www.blogger.com/profile/{username}",
+      "category": "blog",
+      "id_type": "blogger",
+      "known": [
+        "13443539735657463047"
+      ],
+      "unused": [
+        "99999999999999999999",
+        "99999999999999999998"
+      ],
+      "present_text": [
+        "Blogger: User Profile:"
+      ],
+      "absent_text": [
+        "Blogger : Page Not Found",
+        "We can't locate your page"
+      ]
+    },
+    {
+      "name": "Yelp (number)",
+      "url": "https://www.yelp.com/user_details?userid={username}",
+      "category": "business",
+      "id_type": "yelp",
+      "known": [
+        "iX_lqhcobUBvM2S671_RyA"
+      ],
+      "unused": [
+        "zzzzzzzzzzzzzzzzzzzzzz"
+      ],
+      "present_text": [
+        "— Yelp</title>"
+      ]
+    },
+    {
+      "name": "Yandex Reviews (number)",
+      "url": "https://reviews.yandex.ru/user/{username}",
+      "category": "reviews",
+      "id_type": "yandex",
+      "known": [
+        "6j2uh4rhp5d9gqgbynaqy2p75m"
+      ],
+      "unused": [
+        "zzzzzzzzzzzzzzzzzzzzzzzzzz"
+      ],
+      "countries": [
+        "ru"
+      ],
+      "present_text": [
+        "content=\"Все отзывы - "
+      ],
+      "absent_text": [
+        "Скрытый профиль"
+      ]
+    },
+    {
+      "name": "ORCID (number)",
+      "url": "https://orcid.org/{username}",
+      "probe_url": "https://pub.orcid.org/v3.0/{username}/person",
+      "category": "science",
+      "id_type": "orcid",
+      "headers": {
+        "Accept": "application/json"
+      },
+      "known": [
+        "0000-0003-0145-6846"
+      ],
+      "unused": [
+        "0000-0009-9999-9999"
+      ]
+    },
+    {
+      "name": "OpenAlex (number)",
+      "url": "https://api.openalex.org/authors/orcid:{username}",
+      "category": "science",
+      "id_type": "orcid",
+      "known": [
+        "0000-0003-0145-6846"
+      ],
+      "unused": [
+        "0000-0009-9999-9999"
+      ],
+      "present_text": [
+        "\"display_name\":"
+      ]
+    },
+    {
+      "name": "arXiv (number)",
+      "url": "https://arxiv.org/a/{username}",
+      "category": "science",
+      "id_type": "orcid",
+      "known": [
+        "0000-0002-9322-3515"
+      ],
+      "unused": [
+        "0000-0009-9999-9999"
+      ]
+    },
+    {
+      "name": "Reddit (Tor)",
+      "url": "https://www.reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion/user/{username}",
+      "category": "social",
+      "known": [
+        "spez"
+      ],
+      "absent_text": [
+        "nobody on Reddit goes by that name"
+      ]
+    },
+    {
+      "name": "Stacker News (Tor)",
+      "url": "http://snsnsnya6h3ot563f3p566wuhfoklkg5f62hokdlaqzcaub3gf4xlxyd.onion/{username}",
+      "category": "social",
+      "known": [
+        "sn"
+      ]
+    },
+    {
+      "name": "Tor Project GitLab (Tor)",
+      "url": "http://eweiibe6tdjsdprb4px6rqrzzcsi22m4koia44kc5pcjr7nec2rlxyad.onion/{username}",
+      "category": "coding",
+      "known": [
+        "ahf"
+      ],
+      "probe_url": "http://eweiibe6tdjsdprb4px6rqrzzcsi22m4koia44kc5pcjr7nec2rlxyad.onion/api/v4/users?username={username}",
+      "present_text": [
+        "\"username\":"
+      ],
+      "absent_body": [
+        "[]"
+      ]
+    },
+    {
+      "name": "Community Git (I2P)",
+      "url": "http://git.community.i2p/{username}",
+      "category": "coding",
+      "known": [
+        "LedgerHQ"
       ]
     }
   ]

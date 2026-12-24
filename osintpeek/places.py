@@ -208,7 +208,8 @@ def map_places(results: list[Result]) -> dict:
             place, text = stated
         if not text:
             continue
-        account = {"site": r.site, "username": r.username, "url": r.url, "text": text,
+        account = {"id": f"account:{r.site}: {r.username}".lower(),
+                   "site": r.site, "username": r.username, "url": r.url, "text": text,
                    "name": r.facts.get("name", ""), "bio": r.facts.get("bio", "")}
         if place:
             found.setdefault(place, []).append(account)

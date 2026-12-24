@@ -8,6 +8,13 @@ from collections import Counter
 from .extract import ACTIVITY
 from .models import Confidence, Result, Status
 
+UNREACHABLE = "No site could be reached. Check the internet connection, and the proxy if you use one."
+
+
+def unreachable(statuses: Counter) -> bool:
+    """Whether nothing answered at all, which says nothing about the accounts."""
+    return statuses["error"] > 0 and not set(statuses) - {"error", "needs_browser", "needs browser", "invalid"}
+
 
 def timeline(results: list[Result]) -> list[dict]:
     """Dates that the profiles state, oldest first. Only confirmed accounts found
@@ -49,7 +56,7 @@ def overview(results: list[Result]) -> dict:
     kinds = Counter(r.category.lower() for r in found)
     return {"confirmed": sum(r.confidence is Confidence.CONFIRMED for r in found),
             "probable": sum(r.confidence is Confidence.PROBABLE for r in found),
-            "review": sum(r.status is Status.UNCERTAIN for r in results),
+            "review": sum(r.confidence is Confidence.REVIEW for r in results),
             "checked": len(results),
             "categories": [{"name": k, "count": n} for k, n in kinds.most_common()],
             "timeline": timeline(results), "activity": activity(results)}

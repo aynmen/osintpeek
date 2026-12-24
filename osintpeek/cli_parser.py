@@ -20,6 +20,7 @@ from .report import EXTRA_FORMATS, FORMATS
 from .setup import PARTS, cmd_setup
 from .sites import (
     DEPTHS,
+    ID_TYPES,
 )
 from .ui import cmd_ui
 
@@ -47,9 +48,13 @@ def _rate(text: str) -> float:
 
 def _hours(text: str) -> float:
     value = float(text)
-    if value < 1:
+    if not 1 <= value < 100_000:  # nor "nan" or "inf"
         raise argparse.ArgumentTypeError(t("must be at least 1"))
     return value
+
+
+# argparse names the function when a text is no number
+_positive.__name__ = _rate.__name__ = _hours.__name__ = "number"
 
 
 def _names(text: str) -> list[str]:
@@ -94,12 +99,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--no-builtin", action="store_true", help="use only the --sites files")
     g.add_argument("--only", metavar="A,B", type=_names, default=[], help="check only these sites")
     g.add_argument("--exclude", metavar="A,B", type=_names, default=[], help="skip these sites")
-    g.add_argument("--category", metavar="A,B", type=_names, default=[])
+    g.add_argument("--category", metavar="A,B", type=_names, default=[], help="only these kinds of sites")
     g.add_argument("--country", metavar="A,B", type=_names, default=[],
                    help="only sites of these countries, as two-letter codes such as fr,de; "
                    "!ru leaves a country out")
     g.add_argument("--depth", choices=DEPTHS, help="quick: well-known sites; normal: thousands "
-                   "(default); full: also every small forum. Default for names: quick")
+                   "(default); full: also every small forum; widest: also the smallest servers and wikis, the "
+                   "slowest. Default for names: quick")
     g.add_argument("--nsfw", action="store_true", help="include adult sites")
 
     proxy = argparse.ArgumentParser(add_help=False)
@@ -119,7 +125,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--per-host", type=_positive, default=1, help="parallel requests per site (1)")
     g.add_argument("--rate", type=_rate, default=2.0, help="requests per second to one site (2)")
     g.add_argument("--timeout", type=_positive, default=15, help="seconds per request (15)")
-    g.add_argument("--retries", type=int, choices=range(0, 11), metavar="0-10", default=2)
+    g.add_argument("--retries", type=int, choices=range(0, 11), metavar="0-10", default=2,
+                   help="further attempts after a failed request (2)")
+    g.add_argument("--tor", action="store_true",
+                   help="also ask .onion sites, through the Tor service or the Tor Browser here")
+    g.add_argument("--tor-proxy", metavar="URL", help="the same, with Tor at another address")
+    g.add_argument("--i2p", action="store_true", help="also ask .i2p sites, through the I2P router here")
+    g.add_argument("--i2p-proxy", metavar="URL", help="the same, with I2P at another address")
     g.add_argument("--http2", action="store_true", help="use HTTP/2 where available")
 
     src = argparse.ArgumentParser(add_help=False)
@@ -127,8 +139,10 @@ def build_parser() -> argparse.ArgumentParser:
                      help="do not ask these outside sources (see `osintpeek sources`)")
 
     s = commands.add_parser("search", parents=[db, net, src], help="search for usernames or a full name")
-    s.add_argument("usernames", nargs="*")
+    s.add_argument("usernames", nargs="*", help="usernames to look for")
     s.add_argument("-f", "--file", type=Path, help="text file with a list of usernames; - reads standard input")
+    s.add_argument("--id-type", choices=ID_TYPES,
+                   help="search for account numbers of this kind instead of usernames")
     s.add_argument("--permute", action="store_true",
                    help="treat the usernames as words and search their combinations (jane doe: janedoe, doe_jane)")
     s.add_argument("--keywords", metavar="A,B", type=_names, default=[],
@@ -162,6 +176,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip the comparison with a random username (faster, less accurate)")
     s.add_argument("--browser", action="store_true",
                    help="recheck blocked sites with headless Chromium (needs Playwright)")
+    s.add_argument("--by-hand", action="store_true",
+                   help="open the well-known sites that ask for a check in a window, so that you can complete it")
     s.add_argument("--archive", action="store_true",
                    help="look up when the Internet Archive first saved the confirmed profiles")
     s.add_argument("--screenshots", action="store_true",
@@ -198,18 +214,19 @@ def build_parser() -> argparse.ArgumentParser:
                    help="test only the N sites whose last test is the longest ago")
     a.set_defaults(run=cmd_check)
     a = actions.add_parser("explain", parents=[net], help="show why a site gives the answer it gives")
-    a.add_argument("site")
+    a.add_argument("site", help="name of the site")
     a.add_argument("--username", type=_username, help="also look up this username there")
     a.set_defaults(run=cmd_explain)
     a = actions.add_parser("validate", help="check site files for mistakes")
-    a.add_argument("files", nargs="*", type=Path)
+    a.add_argument("files", nargs="*", type=Path, help="site files; default: the built-in list")
     a.set_defaults(run=cmd_validate)
 
     d = commands.add_parser("domain", parents=[src, proxy, log],
                             help="find a domain's subdomains from public records")
-    d.add_argument("domain")
+    d.add_argument("domain", help="such as example.com")
     d.add_argument("--scope", metavar="A,B", type=_names, default=[],
-                   help="only contact these hosts and their subdomains (default: the domain)")
+                   help="only contact these hosts and their subdomains, or with = in front only the host itself "
+                        "(default: the domain)")
     d.add_argument("--probe", action="store_true",
                    help="also send read-only requests to the hosts found (needs permission)")
     d.add_argument("--authorized", action="store_true",
@@ -234,12 +251,12 @@ def build_parser() -> argparse.ArgumentParser:
     d.set_defaults(run=cmd_domain)
 
     d = commands.add_parser("diff", help="show what changed between two saved scans")
-    d.add_argument("old", type=Path)
-    d.add_argument("new", type=Path)
+    d.add_argument("old", type=Path, help="folder of the earlier scan")
+    d.add_argument("new", type=Path, help="folder of the later scan")
     d.set_defaults(run=cmd_diff)
 
     d = commands.add_parser("export", help="write the reports of a saved scan again, for sharing")
-    d.add_argument("folder", type=Path)
+    d.add_argument("folder", type=Path, help="folder of a saved scan")
     d.add_argument("-o", "--output", type=Path, required=True, help="folder for the copy")
     d.add_argument("--redact", action="store_true",
                    help="remove e-mail addresses, phone numbers, places, work details and pictures")
@@ -252,7 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     d.set_defaults(run=cmd_sources)
 
     d = commands.add_parser("purge", help="delete saved results")
-    d.add_argument("folders", nargs="*", type=Path)
+    d.add_argument("folders", nargs="*", type=Path, help="folders of saved scans")
     d.add_argument("--older-than", metavar="DAYS", type=_positive, help="only results older than this")
     d.add_argument("--yes", action="store_true", help="delete without asking")
     d.set_defaults(run=cmd_purge)
@@ -271,16 +288,15 @@ def build_parser() -> argparse.ArgumentParser:
     m.set_defaults(run=cmd_ui)
 
     m = commands.add_parser("email", parents=[proxy], help="check whether an e-mail address can receive mail")
-    m.add_argument("addresses", nargs="+")
-    m.add_argument("--owner", action="store_true", help="also look up what its owner publishes under it, "
-                   "in Gravatar, PGP keys and GitHub")
+    m.add_argument("addresses", nargs="+", help="e-mail addresses")
+    m.add_argument("--owner", action="store_true", help="also search public sources for the whole address")
     m.set_defaults(run=cmd_email)
     m = commands.add_parser("phone", help="read country, type and first carrier from a telephone number (offline)")
-    m.add_argument("number")
+    m.add_argument("number", help="telephone number with its country code")
     m.add_argument("--country", default="", metavar="CODE", help="for numbers without a country code, such as SA")
     m.set_defaults(run=cmd_phone)
     m = commands.add_parser("links", help="ready web searches for a username, name, e-mail or number")
-    m.add_argument("text", nargs="+")
+    m.add_argument("text", nargs="+", help="a username, name, e-mail address or number")
     m.add_argument("--template", metavar="TEXT", help="your own search, such as '\"{target}\" site:{domain}'")
     m.add_argument("--templates", action="store_true", help="also show the ready search templates")
     for name, text in (("city", "a city, for the templates"), ("domain", "a domain, for the templates"),
@@ -290,7 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
     m.set_defaults(run=cmd_links)
     m = commands.add_parser("profile", parents=[net], help="read one profile page: who it says it is and "
                             "which accounts it links to")
-    m.add_argument("url")
+    m.add_argument("url", help="address of the profile page")
     m.set_defaults(run=cmd_profile)
     add_commands(commands, proxy)
     m = commands.add_parser("doctor", parents=[proxy],
@@ -299,7 +315,8 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--json", action="store_true", help="print the result as JSON")
     m.set_defaults(run=cmd_doctor)
     m = commands.add_parser("lang", help="choose the interface language")
-    m.add_argument("code", nargs="?", choices=LANGUAGES)
+    m.add_argument("code", nargs="?", choices=LANGUAGES,
+                   help="language code; without it, the current one is shown")
     m.set_defaults(run=cmd_lang)
     _translate(parser)
     return parser

@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote
 
+from .browser import BrowserFetcher, BrowserUnavailable
 from .extract import extract_profile, is_generic_name
-from .i18n import t
+from .i18n import http_failure, t
 from .links import LinkResolver, lists_many_people
+from .models import Response
 from .net import FetchError, HttpFetcher
 from .photos import for_children, public_host
 from .sites import Site, load_sites
 from .urls import host, join, split
-from .verifier import extract_metadata, is_challenge
+from .verifier import BLOCK_STATUS, extract_metadata, is_challenge
+
+log = logging.getLogger("osintpeek")
 
 
 @dataclass
@@ -37,7 +42,28 @@ def _guess(url: str) -> str:
     return (parts.hostname or "").removeprefix("www.").split(".")[0]
 
 
-async def read_page(http: HttpFetcher, url: str, sites: list[Site] | None = None) -> Page:
+async def _in_browser(target: Site, username: str, proxies: list[str]) -> Response | None:
+    """The same page as a browser shows it. Some sites refuse everything else."""
+    try:
+        async with BrowserFetcher(proxies=proxies, public_only=True) as browser:
+            return await browser.fetch(target, username)
+    except (BrowserUnavailable, FetchError) as exc:
+        log.debug("%s: not in the browser either: %s", target.name, exc)
+        return None
+
+
+def _own_words(meta: dict[str, str], username: str, site: str) -> dict[str, str]:
+    """The name and the text with which a page introduces itself, unless they are the site's own."""
+    name, bio = meta.get("name", ""), meta.get("description", "")
+    if name.lower() == username.lower() or re.search(r"[|@()•–—]| - ", name) or site.lower() in name.lower() \
+            or is_generic_name(name, site):
+        return {}
+    others = not bio or "@" + username.lower() in bio.lower() or site != "Telegram" and site.lower() in bio.lower()
+    return {"name": name} if others else {"name": name, "bio": bio}
+
+
+async def read_page(http: HttpFetcher, url: str, sites: list[Site] | None = None,
+                    proxies: list[str] = ()) -> Page:
     """Raises ValueError for an unusable address and FetchError if it cannot be read."""
     url = url.strip()
     if "://" not in url:
@@ -59,13 +85,18 @@ async def read_page(http: HttpFetcher, url: str, sites: list[Site] | None = None
         if split(target.url).scheme not in ("http", "https") or not public_host(host(target.url)):
             raise FetchError(t("the page leads to a private address"))
         reply = await http.fetch(target, username)
+    if is_challenge(reply) or reply.status in BLOCK_STATUS:
+        shown = await _in_browser(target, username, list(proxies))
+        if shown and public_host(host(shown.url)):
+            reply = shown
     if is_challenge(reply):
         raise FetchError(t("the site asks for a browser or a login"))
     if reply.status >= 400:
-        raise FetchError(f"HTTP {reply.status}")
+        raise FetchError(http_failure(reply.status))
     profile, meta = extract_profile(reply, username), extract_metadata(reply)
     if is_generic_name(profile.facts.get("name", ""), target.name):
         profile.facts.pop("name", None)
+    profile.facts = {**_own_words(meta, username, target.name), **profile.facts}
     if for_children(target.name) or for_children(host(url)):
         profile.facts.pop("email", None)
     accounts = [] if lists_many_people(target) else [

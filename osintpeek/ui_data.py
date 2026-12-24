@@ -9,14 +9,14 @@ from collections import Counter
 from pathlib import Path
 
 from .cli_tools import saved_meta
-from .domains import Subdomain
+from .domains import Subdomain, best_first, shown_state
 from .graph import Graph, domain_graph, people_graph
 from .i18n import reason, site_label, t
 from .identity import evidence_text, group_accounts
 from .models import Result
 from .noise import REASONS as NOISE
 from .noise import is_noise, why_noise
-from .overview import by_username, overview
+from .overview import UNREACHABLE, by_username, overview, unreachable
 from .photos import (
     profile_pictures,
 )
@@ -33,6 +33,7 @@ GRAPH_LIMIT = 1500
 LEADS_LIMIT = 60
 
 CARD_FACTS = ("bio", "occupation", "company", "location", "followers", "last active", "joined")
+
 
 def account_key(result: Result) -> str:
     return hashlib.sha256(f"{result.site}\n{result.username}".encode()).hexdigest()[:20]
@@ -65,16 +66,39 @@ def title_of(run: dict) -> str:
                                                                 *(run.get("usernames") or [])])
 
 
+def row_id(r: Result) -> str:
+    """The same as in the graph."""
+    return f"account:{r.site}: {r.username}".lower()
+
+
+_KEYS = {"id", "source", "target", "url", "key"}  # compared by the window, not read by people
+
+
+def _labelled(value: object) -> object:
+    """Names of sites that OsintPeek itself made, such as "Steam (number)", in the user's language."""
+    if isinstance(value, dict):
+        return {k: v if k in _KEYS else _labelled(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_labelled(v) for v in value]
+    return site_label(value) if isinstance(value, str) else value
+
+
 def scan_data(folder: Path, finished: bool, tag: str) -> dict:
     """Graph, table rows and totals of one scan."""
+    return _labelled(_scan_data(folder, finished, tag))
+
+
+def _scan_data(folder: Path, finished: bool, tag: str) -> dict:
     run = run_info(folder)
-    counts = {words(s): n for s, n in Counter(r[0] for r in query(folder, "SELECT status FROM tasks")).items()}
+    statuses = Counter(r[0] for r in query(folder, "SELECT status FROM tasks"))
+    counts = {words(s): n for s, n in statuses.items()}
     if query(folder, "SELECT 1 FROM results WHERE type='subdomain' LIMIT 1"):
-        found = [Subdomain(**json.loads(r[0])) for r in
-                 query(folder, "SELECT raw_meta FROM results WHERE type='subdomain'")]
+        found = best_first([Subdomain(**json.loads(r[0])) for r in
+                            query(folder, "SELECT raw_meta FROM results WHERE type='subdomain'")])
         domain = run.get("domain") or min((s.name for s in found), key=len)
         history = query(folder, "SELECT at, target, change, old, new FROM changes ORDER BY rowid DESC LIMIT 200")
-        rows = [{"id": f"domain:{s.name}", "status": t(s.state), "code": s.state, "score": s.status_code or 0,
+        rows = [{"id": f"domain:{s.name}", "status": t(shown_state(s)), "code": shown_state(s),
+                 "score": s.status_code or 0,
                  "name": s.name, "url": s.url or f"https://{s.name}",
                  "about": " · ".join(filter(None, [s.title, ", ".join(s.technologies) or s.server, s.network])),
                  "details": _domain_details(s), "why": ", ".join(s.sources)} for s in found]
@@ -84,9 +108,11 @@ def scan_data(folder: Path, finished: bool, tag: str) -> dict:
         meta = saved_meta(folder)
         return {"kind": "domain", "graph": _export(domain_graph(domain, drawn, meta.get("records")), tag),
                 "rows": rows, "records": meta.get("records") or {},
+                "leaks": meta.get("leaks") or [],
                 "advice": [t(a) for a in meta.get("advice") or []],
                 "registration": {t(k): v for k, v in (meta.get("registration") or {}).items()},
-                "states": [{"name": t(k), "count": n} for k, n in Counter(s.state for s in found).most_common()],
+                "states": [{"name": t(k), "count": n} for k, n in Counter(map(shown_state, found)).most_common()],
+                "wildcard": sum(shown_state(s) == "wildcard DNS" for s in found),
                 "technologies": [{"name": k, "count": n} for k, n in Counter(
                     x for s in found for x in s.technologies).most_common(12)],
                 "left_out": len(found) - len(drawn),
@@ -99,7 +125,7 @@ def scan_data(folder: Path, finished: bool, tag: str) -> dict:
     meta = saved_meta(folder)
     trail = meta.get("trail") or []
     history = query(folder, "SELECT at, target, change, old, new FROM changes ORDER BY rowid DESC LIMIT 200")
-    rows = [{"id": f"account:{r.site}: {r.username}".lower(), "site": site_label(r.site),
+    rows = [{"id": row_id(r), "site": site_label(r.site),
              "username": r.username, "category": t(r.category.lower()),
              "status": words(label_of(r)), "code": label_of(r),
              "score": r.score, "name": f"{site_label(r.site)}: {r.username}", "url": r.url,
@@ -131,8 +157,10 @@ def scan_data(folder: Path, finished: bool, tag: str) -> dict:
                 for at, target, change, old, new in history],
             "trail": [{**s, "why": t(s["why"])} for s in trail], "map": map_places(results),
             "owners": [{**o, "facts": {t(k): v for k, v in o["facts"].items()}} for o in meta.get("owners") or []],
+            "posts": [{**f, "site": site_label(f["site"])} for f in meta.get("recent_posts") or []],
+            "companies": meta.get("companies") or [],
             "packages": meta.get("packages") or [], "leads": all_leads(results)[:LEADS_LIMIT],
-            "noise": _noise(folder),
+            "noise": _noise(folder), "problem": t(UNREACHABLE) if unreachable(statuses) else "",
             "pictures": len(profile_pictures(results))}
 
 

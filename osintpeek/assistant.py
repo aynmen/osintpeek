@@ -49,7 +49,8 @@ TOOLS = [
     _tool("read_profile", "Read one public profile page: its stated facts and the accounts it links to.",
           ["url"], url=_text("Address of the page")),
     _tool("email_owner", "Check whether an e-mail domain accepts mail, and what the owner of the address "
-          "publishes under it in Gravatar, PGP keys and GitHub.", ["address"], address=_text("The address")),
+          "publishes under it in public sources, such as PGP keys, forums and code.",
+          ["address"], address=_text("The address")),
     _tool("list_saved_scans", "List the scans that the user has saved.", []),
     _tool("read_saved_scan", "The accounts, facts and evidence of one saved scan.", ["folder"],
           folder=_text("Folder name from list_saved_scans")),

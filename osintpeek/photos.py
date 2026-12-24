@@ -14,6 +14,7 @@ from .files import make_private, write_file
 from .models import Confidence, Result
 from .net import random_headers
 from .pictures import picture_hash
+from .sites import network_of
 
 MAX_BYTES = 10_000_000
 # Sites whose normal answer leaves out the picture, with the page that has it. The first
@@ -124,7 +125,8 @@ def public_host(host: str) -> bool:
     try:
         return ipaddress.ip_address(host).is_global
     except ValueError:
-        return "." in host and not host.endswith((".local", ".internal", ".localhost", ".lan", ".home.arpa"))
+        return "." in host and not network_of(host) and \
+            not host.endswith((".local", ".internal", ".localhost", ".lan", ".home.arpa"))
 
 
 async def _only_public_hosts(request: httpx.Request) -> None:

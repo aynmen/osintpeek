@@ -15,16 +15,20 @@ from .engine import Scanner
 from .links import LinkResolver
 from .models import Result, Status
 from .net import HttpFetcher
-from .sites import DEPTHS, QUICK, load_sites, select_sites
+from .sites import DEPTHS, QUICK, load_sites, select_sites, with_widest
 
 
 async def asearch(usernames: list[str], *, depth: str = "quick", only: list[str] = (),
                   exclude: list[str] = (), categories: list[str] = (), countries: list[str] = (),
-                  keywords: list[str] = (), proxies: list[str] = (), concurrency: int = 50,
+                  id_type: str = "", keywords: list[str] = (), proxies: list[str] = (), concurrency: int = 50,
                   every_result: bool = False, on_result=lambda result: None) -> list[Result]:
-    """Accounts that exist, best first; with `every_result` also the other answers."""
+    """Accounts that exist, best first; with `every_result` also the other answers.
+
+    With an `id_type` such as "steam" the usernames are account numbers of that kind."""
     sites = load_sites()
-    chosen = select_sites(sites, only, exclude, categories, depth=DEPTHS[depth], countries=countries)
+    every = with_widest(sites) if depth == "widest" else sites
+    chosen = select_sites(every, only, exclude, categories, depth=DEPTHS[depth], countries=countries,
+                          id_type=id_type)
     results: list[Result] = []
 
     def keep(result: Result) -> None:

@@ -12,7 +12,7 @@ import re
 from collections import Counter, defaultdict
 from itertools import combinations, product
 
-from .i18n import t
+from .i18n import site_label, t
 from .models import Result, Status
 from .names import name_tokens
 from .pictures import same_picture
@@ -182,7 +182,7 @@ def _label(result: Result) -> str:
 
 def evidence_text(item: dict) -> str:
     signals = ", ".join(f"{t(s)} +{SIGNALS[s]}" for s in item["signals"])
-    return f"{item['a']} ↔ {item['b']} = {item['score']} ({signals})"
+    return site_label(f"{item['a']} ↔ {item['b']} = {item['score']} ({signals})")
 
 
 def collect_facts(results: list[Result]) -> dict[str, list[dict]]:

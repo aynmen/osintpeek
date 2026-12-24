@@ -29,6 +29,9 @@ log = logging.getLogger("osintpeek")
 Person = tuple[str, ...]
 
 
+ACCOUNTS, MENTIONS = 25, 8  # results of one site
+
+
 @dataclass
 class Provider:
     name: str
@@ -184,15 +187,21 @@ def _site(provider: Provider, language: str = "en") -> Site:
 async def search_people(fetcher: Fetcher, full_name: str,
                         on_result: Callable[[Result], None],
                         on_done: Callable[[], None] = lambda: None,
-                        skip: set[str] = frozenset(), spellings: list[str] = ()) -> None:
+                        skip: set[str] = frozenset(), spellings: list[str] = ()) -> int:
     """`spellings` are what the sites are asked for, else the name as it is. Only what shows the
     whole name counts, and only in a script that was asked for. A site that answers without
-    any match is reported as well, so that everybody sees that it was asked."""
+    any match is reported as well, so that everybody sees that it was asked.
+
+    A common name has hundreds of owners and is mentioned on thousands of pages. Of each site only
+    the best matches are kept, in the order of the site itself; the number of the others is returned."""
     queries = list(spellings) or [full_name]
     scripts = {script(q) for q in queries}
 
+    left_out = 0
+
     async def one(provider: Provider) -> None:
-        seen, answered = set(), None
+        nonlocal left_out
+        seen, answered, kept = set(), None, []
         for query in queries:
             language = _LANGUAGES.get(script(query), "en")
             if language == "zh" and (_KANA.search(query) or i18n.language() == "ja"):
@@ -236,7 +245,7 @@ async def search_people(fetcher: Fetcher, full_name: str,
                 avatar = next((p for p in map(_s, picture) if p.startswith("https://")), "")
                 complete = not shown or every_part(full_name, text)
                 whole = same_name(full_name, text) or full_name.count(" ") > 1 and shown and complete
-                on_result(Result(
+                kept.append(Result(
                     handle, site.name, url, Status.FOUND, category=site.category,
                     confidence=Confidence.REVIEW if mentioned else Confidence.PROBABLE,
                     score=30 if mentioned else 65 if whole else 50, http_status=200,
@@ -247,11 +256,17 @@ async def search_people(fetcher: Fetcher, full_name: str,
                                                 ("avatar", avatar)) if v},
                     facts={"location": about} if provider.name == "Stack Overflow" and about else {},
                     name_match=True))
+        limit = MENTIONS if provider.mentions else ACCOUNTS
+        kept.sort(key=lambda r: -r.score)
+        for result in kept[:limit]:
+            on_result(result)
+        left_out += len(kept[limit:])
         if answered and not seen:
             on_result(answered)
         on_done()
 
     await asyncio.gather(*(one(p) for p in PROVIDERS if f"{p.name} (name search)" not in skip))
+    return left_out
 
 
 ENGINES = {"Google": "https://www.google.com/search?q=", "Bing": "https://www.bing.com/search?q=",

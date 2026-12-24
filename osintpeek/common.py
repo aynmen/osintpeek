@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import importlib.util
+import json
 import os
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 from rich.console import Console
@@ -16,7 +19,7 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, T
 from . import i18n, setup
 from .browser import INSTALL, BrowserUnavailable
 from .i18n import LANGUAGES, t
-from .net import HttpFetcher, ProxyError, check_proxy, load_proxies
+from .net import HttpFetcher, ProxyError, check_proxy, find_gateway, load_proxies
 from .providers import disabled_sources, find_source
 
 
@@ -41,6 +44,7 @@ errors = Console(emoji=False, stderr=True)  # so that `osintpeek ... > file` sti
 STYLE = {"confirmed": "bold green", "probable": "cyan", "review": "yellow", "needs_browser": "magenta",
          "blocked": "magenta",
          "error": "red", "not_found": "dim", "invalid": "dim"}
+
 
 class UsageError(ValueError):
     pass
@@ -86,10 +90,37 @@ def skipped_sources(args) -> set[str]:
         raise UsageError(t("unknown source: {name}", name=exc.args[0])) from exc
 
 
+def networks_from(args) -> set[str]:
+    return {n for n in ("tor", "i2p") if getattr(args, n, False) or getattr(args, f"{n}_proxy", None)}
+
+
 def http_from(args, proxies: list[str]) -> HttpFetcher:
-    return HttpFetcher(proxies=proxies, timeout=args.timeout, retries=args.retries,
+    gateways = {n: find_gateway(n, getattr(args, f"{n}_proxy") or "") for n in networks_from(args)}
+    if gateways.get("tor") == "":
+        raise UsageError(t("Tor is not running. Start the Tor service or open the Tor Browser, then try again."))
+    if gateways.get("i2p") == "":
+        raise UsageError(t("I2P is not running. Start the I2P router, then try again."))
+    return HttpFetcher(proxies=proxies, gateways=gateways, timeout=args.timeout, retries=args.retries,
                        per_host=args.per_host, http2=args.http2, concurrency=args.concurrency,
                        interval=1 / args.rate)
+
+
+def tell_window(stage: str, done: int = 0, total: int = 0) -> None:
+    """The program window reads from this file how far a search is."""
+    path = os.environ.get("OSINTPEEK_PROGRESS")
+    now = time.monotonic()
+    if path and (done in (0, total) or now - tell_window.last > 0.4):
+        tell_window.last = now
+        with contextlib.suppress(OSError):
+            Path(path).write_text(json.dumps([stage, done, total]), "utf-8")
+
+
+tell_window.last = 0.0
+
+
+def status(label: str):
+    tell_window(label)
+    return console.status(escape(label))
 
 
 def progress_bar() -> Progress:

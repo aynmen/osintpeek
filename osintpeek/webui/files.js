@@ -10,8 +10,9 @@ function graphML() {
     + g.nodes.map(n => `<node id="${xml(n.id)}">${keys.filter(k => n[k] !== undefined && n[k] !== '').map(k => `<data key="${k}">${xml(n[k])}</data>`).join('')}</node>\n`).join('') + g.edges.map(e => `<edge source="${xml(e.source)}" target="${xml(e.target)}"><data key="relation">${xml(e.label || e.type)}</data></edge>\n`).join('') + '</graph></graphml>\n';
 }
 function exportGraph(e) {
-  const r = e.currentTarget.getBoundingClientRect(), file = (name, make) => act(async () => { if (graph.nodes.size) await download(name, new Blob([make()])); });
-  openMenu(T("Save the graph"), [['camera', T("Picture (PNG)"), act(async () => { if (graph.nodes.size) await download('osintpeek.png', await graph.picture()); })], ['save', T("Graph file, to open here again"), file('osintpeek-graph.json', () => JSON.stringify(graph.save()))],
+  const r = e.currentTarget.getBoundingClientRect(), file = (name, make) => act(async () => { await download(name, new Blob([make()])); });
+  if (!graph.nodes.size) { toast(T("No results yet")); return; }
+  openMenu(T("Save the graph"), [['camera', T("Picture (PNG)"), act(async () => { const picture = await graph.picture(); if (picture) await download('osintpeek.png', picture); else toast(T("Nothing found")); })], ['save', T("Graph file, to open here again"), file('osintpeek-graph.json', () => JSON.stringify(graph.save()))],
     ['save', 'GraphML (Gephi)', file('osintpeek.graphml', graphML)], ['save', 'CSV', file('osintpeek.csv', () => '\ufeff' + [['type', 'label', 'url', 'score', 'note'], ...graph.save().nodes.map(n => [n.type, n.label, n.url, n.score, n.comment])].map(x => x.map(quote).join(',')).join('\r\n'))]], r.right + 6, r.top);
 }
 function readGraph(data) { // nothing in a file is trusted

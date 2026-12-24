@@ -1,10 +1,10 @@
-<p align="center"><img src="assets/logo.png" width="220" alt="OsintPeek logo: a man with a magnifying glass among many numbers"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/aynmen/osintpeek/main/assets/logo.png" width="220" alt="OsintPeek logo: a man with a magnifying glass among many numbers"></p>
 
 <h1 align="center">OsintPeek</h1>
 
-OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 27,000 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
+OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 37,000 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
 
-<p align="center"><img src="assets/screenshot.png" width="720" alt="The start page of OsintPeek: one search box, and buttons for the kind of input"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/aynmen/osintpeek/main/assets/screenshot.png" width="720" alt="The start page of OsintPeek: one search box, and buttons for the kind of input"></p>
 
 > [!WARNING]
 > **The Windows version is not signed.** Windows SmartScreen or an antivirus program may warn about `osintpeek-setup.exe`, or even call it malicious. Expect this: a signature costs money, and this project has none. The file contains no malware, and its source code is in this repository. Download it only from the [release page](https://github.com/aynmen/osintpeek/releases/latest) and compare it with `SHA256SUMS` there. If the checksum differs, do not run it.
@@ -14,20 +14,25 @@ OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows.
 | | |
 |---|---|
 | **Username search** | Checks one name or a whole list. Every hit is compared with the site's answer for a made-up name, which removes most false results |
+| **Account numbers** | Finds the account behind a Steam ID or the number of a VK, GitHub, ORCID or other account, and the username that belongs to it |
+| **Tor and I2P** | Also asks `.onion` and `.i2p` sites if you run Tor or I2P |
 | **Name search** | Asks sites that allow a search by full name, and tries usernames made from it, also from Arabic names |
 | **Connections** | Reads public profiles, follows the links that their owners placed there, and groups accounts that probably have the same owner, with the evidence for it |
 | **Domains** | Collects subdomains from public records, with DNS, registration and hosting data. Contacts the hosts only if you ask for it |
 | **E-mail** | Looks for the whole address in 88 public sources and lists the names, accounts and pages that show exactly this address |
-| **Data leaks** | Tells you which known leaks contain your own address, without an API key and without showing passwords |
+| **Recent posts** | Shows the latest public posts of confirmed accounts on Bluesky, Mastodon, Hacker News, DEV, Medium, Lemmy and Telegram channels |
+| **Picture search** | In the graphical interface: finds other pages that show a copy of the same picture as a confirmed account, for one picture or for all of them |
+| **Companies** | In a search by full name: posts in companies from LittleSis and the official French register |
+| **Data leaks** | Lists the known leaks of a domain, and tells you which known leaks contain your own address, without an API key and without showing passwords |
 | **Telephone** | Reads the country, type and first carrier of a number offline |
 | **Map** | Shows the places that profiles state, with the accounts, their pictures and a short bio in a circle around each place |
 | **Watching** | Repeats a search and reports what changed |
 | **Evidence** | Saves pages and screenshots with SHA-256 checksums, so later changes can be noticed |
 | **Presentation** | Account cards, a graph, a map and a timeline; reports in HTML, JSON, CSV, Excel, PDF and more |
 
-It uses public pages only. It does not log in, solve CAPTCHAs, or test whether an address is registered somewhere.
+It uses public pages only. It does not log in, solve CAPTCHAs by itself, or test whether an address is registered somewhere.
 
-- [Install](#install): [Windows](#windows), [Linux](#linux), [from source](#from-source), [container](#container)
+- [Install](#install): [Windows](#windows), [Linux](#linux), [with pip](#with-pip), [from source](#from-source), [container](#container)
 - [Quick start](#quick-start) · [Graphical interface](#graphical-interface) · [Command line](#command-line)
 - [Linux and Windows compared](#linux-and-windows-compared)
 - [Output for other programs](#output-for-other-programs): JSON, CSV, exit codes
@@ -66,6 +71,18 @@ sh osintpeek-linux.run --no-browser    # without the browser for blocked sites
 ```
 
 Not supported: NixOS, and releases that are no longer maintained, such as Debian 11. On Alpine there is no browser for blocked sites. On aarch64 the window needs glibc 2.39; elsewhere the interface opens in the web browser. If the installation fails, the details are in `~/.cache/osintpeek-install.log`.
+
+### With pip
+
+Needs Python 3.10 or newer, on either system. [pipx](https://pipx.pypa.io) keeps it apart from other programs:
+
+```bash
+pipx install "osintpeek[app,photos,browser]"        # or: pip install, inside a virtual environment
+osintpeek setup browser                             # the browser for blocked sites
+osintpeek ui
+```
+
+`pip install osintpeek` alone gives you the command line; `osintpeek ui` then opens in your web browser.
 
 ### From source
 
@@ -137,6 +154,7 @@ osintpeek ui --install-shortcut    # adds it to the applications menu (Linux)
 - **Map:** click a place to see its accounts around it; point at one to enlarge its name, picture and bio. The map is built in, and no map service is asked. It shows what people wrote, not where they are.
 - **Leaks:** *My address in leaks* asks XposedOrNot and LeakCheck, which receive the address. With your own Have I Been Pwned key, only that service is asked.
 - **Pictures** stay in memory until you press *Download*.
+- **Picture search:** on the page *Profile pictures*, click a picture of a confirmed account and press *Search for this picture*. *Search for these pictures* at the end of the page searches for the pictures of all confirmed accounts, and for up to six pictures from the latest public posts of each account on Instagram, TikTok, Telegram channels, Bluesky, Mastodon, Flickr and DeviantArt. The pictures are sent to Yandex, and only when you press one of these buttons. Every hit is compared with the original on your computer, so that only copies of the same picture are listed: resized, compressed again or cut to a square. If such a page is an account, one click searches for its username. It needs the browser part. Plain pictures and most default pictures are left out. **A copy does not prove that it is the same person**, because anybody can reuse a picture.
 - **Saving:** results are temporary until you press *Save*. The program asks before it closes with unsaved results. Only watches are always saved, because they compare with earlier rounds.
 - **Languages:** English, Arabic, Spanish, French, German, Portuguese, Russian, Simplified Chinese, Traditional Chinese, Japanese and Korean. Choose one at the top of the window. The interface starts in English and remembers your choice. The translations were made by an AI model; corrections in `osintpeek/locale/` are welcome.
 - **Colours** follow the light or dark theme of your device, and change with it at once. The moon button keeps them light or dark if you prefer.
@@ -156,6 +174,7 @@ osintpeek search --name "Jane Doe" --name-only      # only accounts that display
 
 osintpeek search alice --depth quick                # well-known sites (about 1,000)
 osintpeek search alice --depth full                 # every small forum too (about 27,000)
+osintpeek search alice --depth widest               # also the smallest servers and wikis (about 37,000, slow)
 osintpeek search john_doe --variants                # also john.doe, john-doe, johndoe
 osintpeek search john_doe --smart --year 1990       # also digits, years, other spellings, Arabic and Latin script
 osintpeek search 'john{?}doe'                       # john_doe, john-doe, john.doe
@@ -171,7 +190,12 @@ osintpeek search alice --keywords python,berlin     # mark profiles that contain
 osintpeek search alice --compare-photos             # link accounts with the same picture
 osintpeek search alice --archive                    # when the profiles were first archived
 osintpeek search alice --browser                    # recheck blocked sites with Chromium
+osintpeek search alice --by-hand                    # shows you the pages that ask for a check
 osintpeek search alice --screenshots --open         # pictures of the confirmed pages; open them too
+
+osintpeek search --id-type steam 76561197960287930  # by account number; also STEAM_0:0:11101
+osintpeek search --id-type github 583231            # leads to the username as well
+osintpeek search alice --tor --i2p                  # .onion and .i2p sites too
 
 osintpeek search alice --proxy socks5://127.0.0.1:9050
 osintpeek search alice --proxy-file proxies.txt     # one per line; rotated
@@ -182,6 +206,14 @@ osintpeek search --name "Jane Doe" --dry-run        # show the plan only
 `--name` asks 23 public sources that allow a search by name. Facebook, LinkedIn, Instagram and X require a login for that, so OsintPeek gives you ready links instead.
 
 A name is always searched as a whole, in any script. It is searched in the language in which you write it and is not translated; `--smart` adds other spellings, other scripts and usernames made from the name. An account must show the first **and** the last part together; with three or four parts it may leave out a middle name, but not show another one. Accounts under usernames guessed from the name count only if their page shows the name. An e-mail address is searched as a whole as well, never by the part before the @: `osintpeek email ADDRESS --owner` asks 88 public sources, among them 65 forums, and lists the names, accounts and pages that show exactly this address. Google and similar engines refuse automatic searches, so they are not among them.
+
+**Account numbers** stay the same when somebody changes the username. The kinds are `steam`, `vk`, `ok`, `github`, `stackoverflow`, `osu`, `deezer`, `bilibili`, `blogger`, `yelp`, `yandex` and `orcid`. A hit is compared with a number that nobody has, because a made-up one could belong to somebody.
+
+**Tor and I2P** have to run on your computer already; OsintPeek finds the Tor service, the Tor Browser and the I2P router at their usual ports, and `--tor-proxy` and `--i2p-proxy` take another address. Only `.onion` and `.i2p` sites go that way. All others still see your own address, unless you also use `--proxy`. The names of hidden sites are never sent to the ordinary DNS. Few such sites have public profiles: four are built in, and `sites update` adds the ones that Maigret knows.
+
+**Instagram, Snapchat, Threads, Facebook, Patreon, Bandcamp and about 30 others** often show their pages only to a browser, so OsintPeek opens them in Chromium by itself, for the first five usernames of a search. It needs the browser part and no login. Longer lists need `--browser`.
+
+**Blocked sites:** `--browser` loads all of them again with Chromium. With `--by-hand`, a window shows you up to 15 well-known sites that still ask for a check. You complete it, and the search reads the page behind it. Nothing is solved automatically, and the window keeps no cookies. Some sites refuse this window too.
 
 ### Saving, continuing and watching
 
@@ -260,7 +292,7 @@ sites:
     known: [alice]                      # a real account, for `sites check`
 ```
 
-Other keys: `tier` (1 to 3), `absent_body`, `block_text`, `present_status`, `method`, `body`, `headers`, `strip_chars`, `follow_redirects`, `requires_browser`, `nsfw` and `disabled`.
+Other keys: `tier` (1 to 3), `absent_body`, `block_text`, `present_status`, `method`, `body`, `headers`, `strip_chars`, `follow_redirects`, `requires_browser`, `nsfw`, `disabled`, and for account numbers `id_type`, `unused` and `leads_to`.
 
 ### From Python
 
@@ -304,7 +336,7 @@ Results go to standard output and errors to standard error.
 
 ```json
 {"schema": 1,
- "meta": {"tool": "osintpeek 0.17.0", "usernames": ["alice"], "complete": true, "...": "..."},
+ "meta": {"tool": "osintpeek 0.21.0", "usernames": ["alice"], "complete": true, "...": "..."},
  "results": [{"username": "alice", "site": "GitHub", "url": "https://github.com/alice",
               "status": "found", "category": "coding", "confidence": "confirmed", "score": 95,
               "http_status": 200, "reasons": ["control_absent"], "metadata": {}, "name_match": null,
@@ -332,7 +364,7 @@ osintpeek search alice --debug                      # the same in the terminal
 
 | Problem | What helps |
 |---|---|
-| Many sites are `blocked` | Wait, use fewer requests (`-c 20 --rate 1`), or try `--browser` or a proxy |
+| Many sites are `blocked` | Wait, use fewer requests (`-c 20 --rate 1`), or try `--browser`, `--by-hand` or a proxy |
 | "is open in another program" (Windows) | Close the report in Excel, then run the command again |
 | An account exists but is `not_found` | The site has changed: `osintpeek sites update`, then `osintpeek sites explain SITE` |
 | The window does not open | `osintpeek ui --check`; the interface also works with `--browser` |
@@ -352,11 +384,11 @@ For each hit OsintPeek asks the same site for a random name of the same kind, an
 
 Accounts are then grouped by owner, with points for each kind of evidence: links in both directions (75), the same published e-mail address (60), a link in one direction, the same website or the same picture (45), the same full name or a similar bio (25), the same username or place (10), and the same language (5). A total of 70 is `confirmed`, 45 `likely` and 35 `review`. These are estimates, not probabilities.
 
-Known limits: OsintPeek does not solve CAPTCHAs, imitate a browser's TLS fingerprint or get around protection. Chromium cannot use SOCKS5 proxies with a password. It does not read `robots.txt`, because it asks for single public pages and does not crawl; leave out sites that forbid automatic requests with `--exclude`.
+Known limits: OsintPeek does not solve CAPTCHAs by itself, imitate a browser's TLS fingerprint or disguise itself; with `--by-hand` you complete the checks. Chromium and that window cannot use SOCKS5 proxies with a password. It does not read `robots.txt`, because it asks for single public pages and does not crawl; leave out sites that forbid automatic requests with `--exclude`.
 
 ## Privacy
 
-- Usernames are sent to the sites that are checked, names and e-mail addresses to the public sources that are searched, and domains to the public records. The leak check sends your own address to the services named above. Nothing else leaves your computer.
+- Usernames are sent to the sites that are checked, names and e-mail addresses to the public sources that are searched, and domains to the public records. The leak check sends your own address to the services named above. The picture search sends pictures of confirmed accounts to Yandex, and only after you press its button. Nothing else leaves your computer.
 - `export --redact` removes e-mail addresses, telephone numbers, places, work details, identifiers and pictures. It keeps usernames, display names and links, so the copy is **not anonymous**.
 - Share an export, not the folder of a scan: `scan.db` holds the raw data. Saved files are not encrypted.
 - OsintPeek does not guess e-mail addresses, does not test whether an address or number is registered somewhere, and does not recognise faces. Pictures and addresses are not collected from platforms for children.
@@ -366,10 +398,10 @@ Known limits: OsintPeek does not solve CAPTCHAs, imitate a browser's TLS fingerp
 | Part | Files in `osintpeek/` |
 |---|---|
 | Command line | `cli.py` (start), `cli_parser.py` (options), `common.py` (terminal), `cli_*.py` (commands), `doctor.py` |
-| Search | `variations.py`, `noise.py`, `pivots.py`, `dorks.py`, `scan.py`, `engine.py` (requests at once), `verifier.py` (judgement), `extract.py`, `links.py`, `identity.py`, `chain.py`, `people.py` |
+| Search | `variations.py`, `noise.py`, `pivots.py`, `dorks.py`, `scan.py`, `engine.py` (requests at once), `verifier.py` (judgement), `extract.py`, `links.py`, `identity.py`, `chain.py`, `people.py`, `photos.py`, `pictures.py`, `picture_search.py` |
 | Domains | `domain_scan.py`, `domains.py`, `providers.py`, `fingerprint.py` |
-| Network and files | `net.py`, `browser.py`, `files.py`, `store.py` |
-| Sites | `sites.py`, `importers.py`, `diagnose.py`, `data/` |
+| Network and files | `net.py`, `browser.py`, `by_hand.py`, `hand_window.py`, `files.py`, `store.py` |
+| Sites | `sites.py`, `importers.py`, `diagnose.py`, `data/` (the list for `--depth widest` is made by `packaging/collect_sites.py`) |
 | Reports | `report.py`, `formats.py`, `graph.py`, `overview.py`, `changes.py`, `privacy.py`, `evidence.py` |
 | Graphical interface | `ui.py` (local server), `ui_app.py`, `ui_command.py`, `ui_data.py`, `ui_window.py`, `window.py`, `webui/` |
 | Languages | `i18n.py`, `locale/` |
@@ -380,8 +412,8 @@ To run the tests: `pip install -e ".[dev]"`, then `ruff check .` and `pytest`.
 
 ## Responsible use
 
-**The same name does not mean the same person.** Check every result yourself. Use OsintPeek for your own digital footprint, or for research and security work that you have a legal basis or permission for, and never to harass, stalk or expose people. Reports are personal data: keep them safe and delete them when you no longer need them. Details: [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
+**The same name does not mean the same person.** Check every result yourself. Use OsintPeek for your own digital footprint, or for research and security work that you have a legal basis or permission for, and never to harass, stalk or expose people. Reports are personal data: keep them safe and delete them when you no longer need them. Details: [RESPONSIBLE_USE.md](https://github.com/aynmen/osintpeek/blob/main/RESPONSIBLE_USE.md).
 
 ## License
 
-OsintPeek is under the [MIT License](LICENSE). Other parts keep their own licenses: the site lists of WhatsMyName (CC BY-SA 4.0), Sherlock and Maigret (MIT), the map by Natural Earth (public domain) and the list of cities by [GeoNames](https://www.geonames.org) (CC BY 4.0, shortened). Names of countries come from the Unicode CLDR (Unicode License v3). The Windows installer also contains Python, Qt for Python (LGPL v3), Chromium and the Python libraries; their license texts are installed with the program.
+OsintPeek is under the [MIT License](https://github.com/aynmen/osintpeek/blob/main/LICENSE). Other parts keep their own licenses: the site lists of WhatsMyName (CC BY-SA 4.0), Sherlock and Maigret (MIT), the map by Natural Earth (public domain) and the list of cities by [GeoNames](https://www.geonames.org) (CC BY 4.0, shortened). Names of countries come from the Unicode CLDR (Unicode License v3). The Windows installer also contains Python, Qt for Python (LGPL v3), Chromium and the Python libraries; their license texts are installed with the program.

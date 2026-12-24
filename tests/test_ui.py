@@ -209,7 +209,11 @@ def test_settings(running):
         app.network({"concurrency": 0, "rate": 2})
     with pytest.raises(ValueError):
         app.network({"concurrency": 10, "rate": 2, "proxies": "ftp://x"})
-    assert app.network({"concurrency": 10, "rate": 1, "proxies": "http://127.0.0.1:1"}) == {"proxies": 1}
+    for wrong in ("nonsense", "http://127.0.0.1:1"):  # a word, and an address where nothing listens
+        with pytest.raises(ValueError):
+            app.network({"concurrency": 10, "rate": 2, "proxies": wrong})
+    assert not app.proxies
+    assert app.network({"concurrency": 10, "rate": 1, "proxies": f"http://127.0.0.1:{port}"}) == {"proxies": 1}
     assert app.network({"concurrency": 10, "rate": 1}) == {"proxies": 1}
     name = app.init({})["sources"][0]["name"]
     app.source({"name": name, "on": False})

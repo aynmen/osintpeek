@@ -64,6 +64,7 @@ def install_shortcut(base: Path) -> Path:
     write_file(icon, resources.files("osintpeek").joinpath("webui", "icon.svg").read_bytes(), private=False)
     path = data / "applications/osintpeek.desktop"
     # Exec has its own quoting rules; inside double quotes these need a backslash.
+
     def quoted(path: str | Path) -> str:
         return re.sub(r'(["`$\\])', r"\\\1", str(path)).replace("%", "%%")
 

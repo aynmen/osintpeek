@@ -63,6 +63,10 @@ def _leakcheck(client: httpx.Client, address: str) -> list[dict]:
     return out
 
 
+def _year(leak: dict) -> int:
+    return int(leak["date"][:4]) if re.match(r"[0-9]{4}", leak["date"]) else 0
+
+
 def _free(address: str, options: dict) -> list[dict]:
     """Both free services together; one answer is enough."""
     def ask(service) -> list[dict] | None:
@@ -77,15 +81,16 @@ def _free(address: str, options: dict) -> list[dict]:
         answers = [a for a in pool.map(ask, (_exposed, _leakcheck)) if a is not None]
     if not answers:
         raise ValueError(t("The free services do not answer now. Try again in a minute."))
+
     def base(leak: dict) -> str:
         return re.sub(r"\.(com|net|org)$|-(19|20)\d\d$|[^\w.-]|_", "", leak["name"].lower())
 
     out: list[dict] = []
     for answer in answers:
         # The services date the same leak a little differently, but one site may have leaked twice.
-        known = [(base(k), k["date"][:4]) for k in out]
+        known = [(base(k), _year(k)) for k in out]
         out += [leak for leak in answer if not any(
-            name == base(leak) and (not year or not leak["date"] or abs(int(year) - int(leak["date"][:4])) < 2)
+            name == base(leak) and (not year or not _year(leak) or abs(year - _year(leak)) < 2)
             for name, year in known)]
     return sorted(out, key=lambda e: e["date"], reverse=True)
 
@@ -118,6 +123,7 @@ def check_breaches(address: str, key: str, *, proxy: str | None = None, transpor
         entries = [e for e in reply.json() if isinstance(e, dict)]
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         raise ValueError(t("unexpected answer")) from exc
+
     def plain(html: object) -> str:
         return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", "", str(html or ""))))[:600]
 

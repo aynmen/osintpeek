@@ -114,9 +114,10 @@ def print_links(topics: dict[str, dict[str, str]]) -> None:
 
 def cmd_profile(args) -> int:
     async def run():
-        http = common.http_from(args, common.proxies_from(args))
+        proxies = common.proxies_from(args)
+        http = common.http_from(args, proxies)
         try:
-            return await read_page(http, args.url)
+            return await read_page(http, args.url, proxies=proxies)
         finally:
             await http.aclose()
 

@@ -25,26 +25,40 @@ from pathlib import Path
 import httpx
 
 from . import __version__, dorks, i18n, setup
-from .browser import INSTALL
+from .browser import INSTALL, BrowserUnavailable
 from .cli_lookup import check_addresses
 from .cli_tools import cmd_export, cmd_purge, compare_folders, saved_meta
-from .domains import Subdomain, dns_records, mail_advice
+from .domains import NoSuchDomain, Subdomain, dns_records, mail_advice
+from .engine import Scanner
 from .evidence import captures
 from .files import make_private, write_file
 from .graph import Graph, domain_graph
-from .i18n import LANGUAGES, reason, t
+from .i18n import LANGUAGES, reason, site_label, t
 from .identity import group_accounts
+from .links import LinkResolver
 from .mail import find_addresses
 from .models import Confidence, Result, Status
-from .net import HttpFetcher, check_proxy, first
+from .net import HttpFetcher, check_proxy, first, proxy_answers, redact
 from .owner import find_owner, owner_sources
 from .people import search_links
+from .photos import _extension as picture_ending
 from .photos import (
     file_stem,
     for_children,
     may_have_picture,
     picture_of,
     save_picture,
+)
+from .picture_search import (
+    ENGINE,
+    Refused,
+    check_accounts,
+    find_copies,
+    hashes,
+    is_copy,
+    post_pictures,
+    shows_posts,
+    usable,
 )
 from .profile import read_page
 from .providers import catalogue, disabled_sources, find_source
@@ -57,13 +71,13 @@ from .report import (
     write_domain_reports,
     write_reports,
 )
-from .sites import DEPTHS, broken_file, last_check, list_age, load_sites, user_sites_dir
-from .ui_command import BadRequest, build_command, domain_field, field
-from .ui_data import account_key, query, run_info, scan_data, title_of
+from .sites import DEPTHS, broken_file, last_check, list_age, load_sites, load_widest, select_sites, user_sites_dir
+from .ui_command import BadRequest, build_command, domain_field, field, maintenance_title
+from .ui_data import account_key, query, row_id, run_info, scan_data, title_of
 from .ui_window import window_works
 from .urls import host as host_of
 
-PEOPLE = ("username", "list", "name", "ideas", "chain", "person", "open")  # jobs that look for people
+PEOPLE = ("username", "number", "list", "name", "ideas", "chain", "person", "open")  # jobs that look for people
 
 CHECK_EVERY = 20 * 3600
 
@@ -95,11 +109,13 @@ class Job:
         self.started = time.time()
         self.seconds = 0.0
         self.process: subprocess.Popen | None = None
+        self.progress: Path | None = None
+        self.target = ""  # of the evidence
 
-    def start(self, argv: list[str], cwd: Path) -> None:
-        env = {**os.environ, "COLUMNS": "110", "NO_COLOR": "1", "PYTHONUNBUFFERED": "1",
-               "PYTHONIOENCODING": "utf-8", "TERM": "dumb"}
-        self.status = "running"
+    def start(self, argv: list[str], cwd: Path, progress: Path) -> None:
+        self.progress = progress
+        env = {**os.environ, "OSINTPEEK_PROGRESS": str(progress), "COLUMNS": "180", "NO_COLOR": "1",
+               "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8", "TERM": "dumb"}
         self.process = subprocess.Popen(
             [sys.executable, "-c", _WINDOWS + _CHILD if setup.WINDOWS else _CHILD,
              "--lang", i18n.language(), *argv],
@@ -107,6 +123,7 @@ class Job:
             stdin=subprocess.PIPE if setup.WINDOWS else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             encoding="utf-8", errors="replace", start_new_session=True)
+        self.status = "running"
         threading.Thread(target=self._follow, daemon=True).start()
 
     def _follow(self) -> None:
@@ -145,9 +162,15 @@ class Job:
         elif self.folder:
             rows = query(self.folder, "SELECT count(*) FROM results")
             found = rows[0][0] if rows else 0
+        stage = ""
+        if self.status == "running" and self.progress:
+            with contextlib.suppress(OSError, ValueError):  # none yet, or being written
+                stage, done, total = json.loads(self.progress.read_text("utf-8"))
+        title = maintenance_title(self.feature) or \
+            (f"{t('Evidence')}: {self.target}" if self.feature == "evidence" else self.title)
         changes = query(self.folder, "SELECT count(*) FROM changes") if self.folder else []
         report = bool(self.folder) and (self.folder / "report.html").exists()
-        return {"id": self.id, "feature": self.feature, "title": self.title, "status": self.status,
+        return {"id": self.id, "feature": self.feature, "title": title, "stage": stage, "status": self.status,
                 "saved": self.saved, "done": min(done, total) if total else 0, "total": total, "found": found,
                 "seconds": round(time.time() - self.started if self.status == "running" else self.seconds),
                 "changes": changes[0][0] if changes else 0,
@@ -170,6 +193,7 @@ class App:
         self._lock, self._sites_lock = threading.Lock(), threading.Lock()
         self._site_cache: tuple | None = None
         self.shown: dict[tuple[str, str], tuple[float, tuple[str, bytes] | None]] = {}  # pictures
+        self.hunted: dict[str, dict[str, tuple[bytes, list[int]]]] = {}  # pictures to find copies of, by scan
         self._writing = threading.Lock()  # reports of one folder are written one at a time
 
     # Helpers
@@ -194,6 +218,9 @@ class App:
             job = Job(str(self._number), feature, title, folder, saved)
             self.jobs[job.id] = job
         return job
+
+    def _progress(self, job: Job) -> Path:
+        return self.temporary / f"progress-{job.id}.json"
 
     def _network(self, argv: list[str]) -> list[str]:
         if argv[0] == "search" or argv[:2] == ["sites", "check"]:
@@ -220,7 +247,9 @@ class App:
         stamp = tuple((str(f), f.stat().st_mtime_ns) for f in files if f.exists())
         with self._sites_lock:
             if self._site_cache is None or self._site_cache[0] != stamp:
-                self._site_cache = (stamp, [s for s in load_sites() if not s.disabled and not s.nsfw])
+                every = load_sites()
+                self._small = [s for s in load_widest(every) if not s.nsfw]
+                self._site_cache = (stamp, [s for s in every if not s.disabled and not s.nsfw])
             return self._site_cache[1]
 
     def init(self, _: dict) -> dict:
@@ -257,7 +286,7 @@ class App:
         title, argv = build_command(feature, form, folder, people)
         maintenance = feature.startswith("sites_") or feature == "setup"
         job = self._new_job(feature, title, None if maintenance else folder, keep)
-        job.start(argv + self._network(argv), self.base)
+        job.start(argv + self._network(argv), self.base, self._progress(job))
         return job.summary()
 
     def resume(self, params: dict) -> dict:
@@ -273,7 +302,7 @@ class App:
             whole = saved_meta(folder).get("complete") is True
             argv = ["search", f"--resume={folder}", "--no-photos", "--recheck" if whole else "--retry-now"]
         job = self._new_job("subdomains" if "domain" in run else "username", title, folder, True)
-        job.start(argv + self._network(argv), self.base)
+        job.start(argv + self._network(argv), self.base, self._progress(job))
         return job.summary()
 
     def data(self, params: dict) -> dict:
@@ -377,7 +406,7 @@ class App:
                     with self._lock:
                         self.shown["owner", picture] = time.monotonic(), shown
         return {"address": address, "id": mail, "empty": owner.empty,
-                "graph": json.loads(graph.to_json()), 
+                "graph": json.loads(graph.to_json()),
                 "picture": picture, "failed": {k: t("busy now, try again later") if v == "HTTP 429" or
                                                 "GitHub" in k and v == "HTTP 403" else t(v)
                                                 for k, v in owner.failed.items()}, "found": [
@@ -413,6 +442,8 @@ class App:
         return [{"topic": t(topic), "links": links} for topic, links in search_links(texts).items()]
 
     def diff(self, params: dict) -> dict:
+        if not params.get("old") or not params.get("new"):
+            raise BadRequest(t("Choose two saved scans"))
         old, new = (self.saved_folder(params.get(key)) for key in ("old", "new"))
         changes, unknown = compare_folders(old, new)
         return {"unknown": unknown, "changes": [{**c, "change": t(c["change"])} for c in changes]}
@@ -435,10 +466,10 @@ class App:
         if any(j.uses == folder and j.status == "running" and not j.summary()["waiting"]
                for j in list(self.jobs.values())):
             raise BadRequest(t("this scan is already running"))
-        job = self._new_job("evidence", f"{t('Evidence')}: {title_of(run_info(folder))}", None, False)
-        job.uses = folder
+        job = self._new_job("evidence", "", None, False)
+        job.uses, job.target = folder, title_of(run_info(folder))
         argv = ["evidence", str(folder), *([] if params.get("screenshots") is not False else ["--no-screenshots"])]
-        job.start(argv + self._network(argv), self.base)
+        job.start(argv + self._network(argv), self.base, self._progress(job))
         return job.summary()
 
     def document(self, params: dict) -> dict:
@@ -562,7 +593,7 @@ class App:
         async def run():
             http = HttpFetcher(proxies=self.proxies, retries=1)
             try:
-                return await read_page(http, url, self._sites())
+                return await read_page(http, url, self._sites(), self.proxies)
             finally:
                 await http.aclose()
 
@@ -589,7 +620,10 @@ class App:
             async with httpx.AsyncClient(timeout=15, proxy=first(self.proxies)) as client:
                 return await dns_records(client, domain)
 
-        records = asyncio.run(run())
+        try:
+            records = asyncio.run(run())
+        except NoSuchDomain as exc:
+            raise BadRequest(str(exc)) from exc
         if not records:
             raise BadRequest(t("could not be checked"))
         return {"domain": domain, "records": records, "advice": [t(a) for a in mail_advice(records)],
@@ -616,12 +650,16 @@ class App:
     def previews(self, params: dict) -> list[dict]:
         """The accounts of a scan, even while it runs. The page then asks for each picture."""
         job = self.job(params)
-        return [{"key": account_key(r), "site": r.site, "username": r.username, "url": r.url,
-                 "status": words(label_of(r)), "picture": may_have_picture(r)}
+        return [{"key": account_key(r), "id": row_id(r),
+                 "site": site_label(r.site.replace(" (name search)", "")), "username": r.username, "url": r.url,
+                 "status": words(label_of(r)), "picture": may_have_picture(r), "search": usable(r)}
                 for r in self._accounts(job)] if job.folder else []
 
     def preview(self, number: str, key: str) -> tuple[str, bytes] | None:
         """One picture: downloaded earlier, or fetched now into memory and not saved."""
+        if number == "copies":
+            data = next((x[key][0] for x in list(self.hunted.values()) if key in x), None)
+            return (picture_ending(data), data) if data else None
         if number == "owner":
             with self._lock:
                 return self.shown.get((number, key), (0, None))[1]
@@ -646,6 +684,87 @@ class App:
                 self.shown.pop(next(iter(self.shown)))
         return picture
 
+    # The search for copies of these pictures. The page asks for one account and one picture at a
+    # time, so that every answer is shown at once and the search can be stopped in between.
+
+    def account_pictures(self, params: dict) -> dict:
+        job = self.job(params)
+        accounts = [r for r in self._accounts(job) if usable(r)] if job.folder else []
+        if params.get("list") is True or params.get("one") is True:
+            if ENGINE in disabled_sources():
+                raise BadRequest(t("This source is switched off: {name}", name=ENGINE))
+            if not importlib.util.find_spec("playwright"):
+                raise BadRequest(t("Playwright is not installed. Run: {command}", command=INSTALL))
+        if params.get("list") is True:
+            with self._lock:
+                self.hunted.pop(job.id, None)  # a new search starts from the beginning
+            return {"accounts": [
+                {"key": account_key(r), "name": f"{site_label(r.site)}: {r.username}", "posts": shows_posts(r)}
+                for r in accounts if may_have_picture(r) or shows_posts(r)]}
+        account = next((r for r in accounts if account_key(r) == params.get("key")), None)
+        if not account:
+            raise BadRequest(t("Nothing found"))
+        if params.get("posts") is True:
+            try:
+                found = asyncio.run(post_pictures(account, proxies=self.proxies))
+            except BrowserUnavailable as exc:
+                raise BadRequest(str(exc)) from exc
+        else:
+            shown = self.preview(job.id, account_key(account))
+            found = [{"page": account.url, "data": shown[1]}] if shown else []
+        if params.get("one") is True:  # kept apart, as the search for all may be running
+            data = found[0]["data"] if found else b""
+            if not (marks := hashes(data)):
+                raise BadRequest(t("This picture is too plain, or the site draws it for everybody "
+                                   "without a picture. A search would only find strangers."))
+            name = secrets.token_hex(8)
+            with self._lock:
+                self.hunted[f"{job.id} one"] = {name: (data, marks)}
+            return {"pictures": [{"key": name, "page": account.url}]}
+        out = []
+        with self._lock:
+            known = self.hunted.setdefault(job.id, {})
+            for x in found:
+                marks = hashes(x["data"])
+                # Plain pictures and those that a site draws are left out; the same one is searched for once.
+                if marks and not any(is_copy(marks, m) for _, m in known.values()):
+                    name = secrets.token_hex(8)
+                    known[name] = x["data"], marks
+                    out.append({"key": name, "page": x["page"]})
+            while len(self.hunted) > 1 and PICTURE_MEMORY < sum(
+                    len(data) for pictures in self.hunted.values() for data, _ in pictures.values()):
+                self.hunted.pop(next(iter(self.hunted)))  # of the oldest scan
+        return {"pictures": out}
+
+    def picture_copies(self, params: dict) -> dict:
+        job = self.job(params)
+        pictures = {**self.hunted.get(job.id, {}), **self.hunted.get(f"{job.id} one", {})}
+        data = pictures.get(str(params.get("key")), (b"",))[0]
+        if not data:
+            raise BadRequest(t("Nothing found"))
+        known = {(r.site, r.username.lower()) for r in self._accounts(job)}
+        sites = {s.name: s for s in self._sites()}
+
+        async def run() -> dict:
+            found = await find_copies(data, LinkResolver(list(sites.values())), proxies=self.proxies)
+            for x in found["copies"]:
+                if a := x["account"]:
+                    a["known"] = (a["site"], a["username"].lower()) in known
+            http = HttpFetcher(proxies=self.proxies, retries=0, interval=0.5)
+            try:
+                scanner = Scanner(http, concurrency=6)
+                await check_accounts(found["copies"], lambda site, name: scanner.check(sites[site], name))
+            finally:
+                await http.aclose()
+            return found
+
+        try:
+            return asyncio.run(run())
+        except Refused as exc:
+            return {"refused": str(exc)}
+        except (BrowserUnavailable, ValueError) as exc:
+            raise BadRequest(str(exc)) from exc
+
     def pictures(self, params: dict) -> list[str]:
         """Pictures and screenshots that a scan already holds."""
         folder = self.job(params).folder
@@ -653,11 +772,13 @@ class App:
                 for p in sorted((folder / kind).glob("*.*"))] if folder else []
 
     def _depths(self) -> dict[str, int]:
-        return {d: sum(s.tier <= tier for s in self._sites()) for d, tier in DEPTHS.items()}
+        """How many sites a username is looked up on."""
+        usual = select_sites(self._sites()) + self._small
+        return {d: sum(s.tier <= tier for s in usual) for d, tier in DEPTHS.items()}
 
     def sites(self, params: dict) -> dict:
         text = str(params.get("q") or "").lower()
-        every = self._sites()
+        every = self._sites() + self._small
         match = [s for s in every if text in s.name.lower() or text in s.url.lower()]
         return {"depths": self._depths(),
                 "count": len(match), "sites": [
@@ -670,8 +791,9 @@ class App:
             name = find_source(str(params.get("name")))
         except KeyError as exc:
             raise BadRequest(t("unknown source: {name}", name=exc.args[0])) from exc
-        disabled = disabled_sources() - {name} if params.get("on") is True else disabled_sources() | {name}
-        i18n.save_config(disabled_sources=sorted(disabled))
+        with self._lock:  # quick clicks on several sources arrive together
+            disabled = disabled_sources() - {name} if params.get("on") is True else disabled_sources() | {name}
+            i18n.save_config(disabled_sources=sorted(disabled))
         return {}
 
     def language(self, params: dict) -> dict:
@@ -695,7 +817,12 @@ class App:
         if not (1 <= concurrency <= 200 and 0 < rate <= 20):
             raise BadRequest(t("Requests at once: 1 to 200. Requests per second to one site: up to 20."))
         if params.get("proxies") is not None:
-            self.proxies = [check_proxy(p) for p in str(params["proxies"]).split()]
+            proxies = [check_proxy(p) for p in str(params["proxies"]).split()]
+            with ThreadPoolExecutor(20) as pool:
+                for proxy, answers in zip(proxies, pool.map(proxy_answers, proxies), strict=True):
+                    if not answers:
+                        raise BadRequest(t("This proxy does not answer: {proxy}", proxy=redact(proxy)))
+            self.proxies = proxies
         self.speed = {"concurrency": concurrency, "rate": rate}
         return {"proxies": len(self.proxies)}
 
@@ -723,6 +850,7 @@ class App:
 
     GET = ("init", "state", "data", "saved", "sites", "pictures", "previews", "evidence", "assistant", "program")
     POST = ("run", "resume", "stop", "save", "close", "open", "delete", "email", "diff", "export", "photos",
+            "account_pictures", "picture_copies",
             "report", "profile", "dns",
             "owner", "phone", "links", "dorks", "dork_save",
             "capture", "document", "models", "summary", "breach", "explain", "care",

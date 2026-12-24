@@ -138,8 +138,16 @@ class _FactParser(HTMLParser):
             self._text.append(data)
 
 
+_INLINE = re.compile(r"</?(?:a|abbr|b|bdi|em|font|i|mark|small|span|strong|u|wbr)\b[^>]*>", re.I)
+
+
+def without_tags(text: str) -> str:
+    """Only what separates lines leaves a space: "@<span>jane</span>" is one word."""
+    return re.sub(r"<[^>]*>", " ", _INLINE.sub("", text))
+
+
 def _tidy(value: object, limit: int = 300) -> str:
-    text = re.sub(r"<[^>]+>", " ", str(value))
+    text = without_tags(str(value))
     return re.sub(r"\s+", " ", unescape(text)).strip()[:limit]
 
 

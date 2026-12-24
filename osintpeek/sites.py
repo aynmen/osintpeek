@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from dataclasses import MISSING, asdict, dataclass, field, fields
+from dataclasses import MISSING, asdict, dataclass, field, fields, replace
 from importlib import resources
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -13,12 +13,22 @@ from urllib.parse import quote, urlsplit
 import yaml
 
 from .files import data_dir, write_file
-from .i18n import t
+from .i18n import load_table, t
 
 # How widely to search. Each level includes the ones before it.
-QUICK, NORMAL, FULL = 1, 2, 3
-DEPTHS = {"quick": QUICK, "normal": NORMAL, "full": FULL}
+QUICK, NORMAL, FULL, WIDEST = 1, 2, 3, 4
+ENOUGH = 30  # sites of one country, before those of the full search are added
+DEPTHS = {"quick": QUICK, "normal": NORMAL, "full": FULL, "widest": WIDEST}
 PLACEHOLDER = "{username}"
+# Kinds of account numbers that can be searched for, and what each one looks like.
+ID_TYPES = {
+    "steam": r"7656119\d{10}", "vk": r"[1-9]\d{0,11}", "ok": r"[1-9]\d{5,14}", "github": r"[1-9]\d{0,11}",
+    "stackoverflow": r"[1-9]\d{0,9}", "osu": r"[1-9]\d{0,9}", "deezer": r"[1-9]\d{0,13}",
+    "bilibili": r"[1-9]\d{0,14}", "blogger": r"\d{15,21}", "yelp": r"[\w-]{22}", "yandex": r"[a-z0-9]{26}",
+    "orcid": r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]",
+}
+# Networks that only their own gateway can reach.
+NETWORKS = {"onion": "tor", "i2p": "i2p"}
 _HOST_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", re.I)
 
 
@@ -45,17 +55,23 @@ class Site:
     block_text: list[str] = field(default_factory=list)   # "search is disabled" and the like
     follow_redirects: bool = True
     requires_browser: bool = False
+    try_browser: bool = False             # refuses ordinary requests at times, but shows a browser its pages
     nsfw: bool = False
     disabled: bool = False
     countries: list[str] = field(default_factory=list)  # two-letter codes; empty: international
     tier: int = QUICK                     # smallest search depth that includes the site
     known: list[str] = field(default_factory=list)  # real accounts, for `sites check`
+    id_type: str = ""                     # one of ID_TYPES: the site is asked for a number, not a username
+    unused: list[str] = field(default_factory=list)  # numbers that nobody has, to compare a hit with
+    shows_names: bool = False             # its profiles show the name of the owner
+    crowded: bool = False                 # shares its server with thousands: those are asked one by one
+    leads_to: list[str] = field(default_factory=list)  # [profile URL, pattern of the username in the page]
 
     def __post_init__(self) -> None:
         self.probe_url = self.probe_url or self.url
         self.method = self.method.upper()
         for key in ("present_status", "absent_status", "present_text", "absent_text",
-                    "absent_body", "block_text", "known", "countries"):
+                    "absent_body", "block_text", "known", "countries", "unused", "leads_to"):
             value = getattr(self, key)
             if not isinstance(value, list):
                 setattr(self, key, [value])
@@ -70,6 +86,10 @@ class Site:
                 raise SiteError(f"{self.name}: not an http(s) URL: {url!r}")
         if PLACEHOLDER not in self.probe_url + (self.body or ""):
             raise SiteError(f"{self.name}: no {PLACEHOLDER} in the URL or body")
+        if self.id_type and (self.id_type not in ID_TYPES or not self.unused):
+            raise SiteError(f"{self.name}: id_type needs one of {', '.join(ID_TYPES)}, and `unused`")
+        if self.leads_to and (len(self.leads_to) != 2 or PLACEHOLDER not in self.leads_to[0]):
+            raise SiteError(f"{self.name}: leads_to needs a URL with {PLACEHOLDER} and a pattern")
         if self.username_regex:
             try:
                 re.compile(self.username_regex)
@@ -94,6 +114,7 @@ class Site:
                     f.default_factory() if f.default_factory is not MISSING else MISSING
                     for f in fields(self)}
         data = {k: v for k, v in asdict(self).items() if v != defaults[k]}
+        data.pop("shows_names", None)  # from a list of the program, not a part of the rule
         if data.get("probe_url") == self.url:
             del data["probe_url"]
         return data
@@ -130,6 +151,28 @@ class Site:
         """Rate-limiting key; shared by every username on the site."""
         return urlsplit(self.probe_url).netloc.replace(PLACEHOLDER + ".", "").lower()
 
+    @property
+    def network(self) -> str:
+        """"tor", "i2p", or "" for the ordinary internet."""
+        return network_of(urlsplit(self.probe_url).hostname or "")
+
+
+def network_of(host: str) -> str:
+    return NETWORKS.get(host.rstrip(".").rpartition(".")[2].lower(), "")
+
+
+def read_id(kind: str, text: str) -> str:
+    """One spelling for an account number, or "" if it is none of this kind."""
+    text = text.strip()
+    if kind == "steam":  # the older ways to write the same number
+        old = re.fullmatch(r"STEAM_[0-5]:([01]):(\d+)", text, re.I)
+        new = re.fullmatch(r"\[?U:1:(\d+)\]?", text, re.I)
+        if old or new:
+            text = str(76561197960265728 + (int(old[2]) * 2 + int(old[1]) if old else int(new[1])))
+    if kind == "orcid":
+        text = re.sub(r"^https?://orcid\.org/", "", text, flags=re.I).upper()
+    return text if re.fullmatch(ID_TYPES[kind], text, re.A) else ""
+
 
 def user_sites_dir() -> Path:
     return data_dir() / "sites.d"
@@ -141,10 +184,13 @@ def broken_file() -> Path:
 
 
 def broken_names() -> set[str]:
-    try:
-        return set(json.loads(broken_file().read_text("utf-8")))
-    except (OSError, ValueError, TypeError):
-        return set()
+    """The user's own list, or until the first test the one that comes with the program."""
+    for path in (broken_file(), resources.files("osintpeek").joinpath("data/broken.json")):
+        try:
+            return set(json.loads(path.read_text("utf-8")))
+        except (OSError, ValueError, TypeError):
+            continue
+    return set()
 
 
 def list_age() -> int | None:
@@ -217,6 +263,9 @@ def load_sites(extra: list[Path] = (), *, builtin: bool = True) -> list[Site]:
                     groups.append(load_file(path))
 
     broken = broken_names() if builtin else set()
+    helped = set(json.loads(resources.files("osintpeek").joinpath("data/browser.json").read_text("utf-8")))
+    with_names = set(json.loads(resources.files("osintpeek").joinpath("data/names.json").read_text("utf-8")))
+    kinds = load_table("ar")  # every kind of site that the program has a word for
     merged: list[Site] = []
     seen: set[str] = set()
     for number, site in ((i, s) for i, group in enumerate(groups) for s in group):
@@ -230,9 +279,75 @@ def load_sites(extra: list[Path] = (), *, builtin: bool = True) -> list[Site]:
         if not keys & seen:
             # The built-in sites are the ones people look for: never drop them silently.
             site.disabled = site.disabled or (number >= prunable and site.name in broken)
+            site.try_browser = site.try_browser or site.name in helped
+            site.shows_names = site.name in with_names
+            if number >= prunable and site.category.lower() not in kinds:
+                site.category = "other"
             merged.append(site)
         seen |= keys
     return merged
+
+
+# How the software of small servers is asked: (page of the profile, request, more of the rule).
+_FINGER = "/.well-known/webfinger?resource=acct:{username}@{host}"
+_HANDLE = {"username_regex": r"[A-Za-z0-9_]([A-Za-z0-9_.\-]{0,62}[A-Za-z0-9_])?", "absent_status": [400, 404, 410],
+           "present_text": ['"subject"'], "headers": {"Accept": "application/jrd+json, application/json"}}
+WIDEST_RULES = {
+    "mastodon": ("/@{username}", "/api/v1/accounts/lookup?acct={username}",
+                 {"username_regex": "[A-Za-z0-9_]{1,30}"}),
+    "mastodon-webfinger": ("/@{username}", _FINGER, {**_HANDLE, "username_regex": "[A-Za-z0-9_]{1,30}"}),
+    "misskey": ("/@{username}", _FINGER, {**_HANDLE, "username_regex": "[A-Za-z0-9_]{1,20}"}),
+    "pleroma": ("/users/{username}", _FINGER, _HANDLE),
+    "gotosocial": ("/@{username}", _FINGER, _HANDLE),
+    "pixelfed": ("/{username}", _FINGER, _HANDLE),
+    "friendica": ("/profile/{username}", _FINGER, _HANDLE),
+    "peertube": ("/accounts/{username}", "/api/v1/accounts/{username}", {}),
+    "lemmy": ("/u/{username}", _FINGER, _HANDLE),
+    "writefreely": ("/{username}/", "/{username}/", {"category": "blog",
+                                                       "username_regex": r"[A-Za-z0-9\-]{3,60}"}),
+    "git": ("/{username}", "/api/v1/users/{username}", {"username_regex": r"[A-Za-z0-9][A-Za-z0-9_.\-]{0,39}"}),
+    "flarum": ("/u/{username}", "/u/{username}",
+               {"category": "forum", "present_text": ['"attributes":{"username"'],
+                "username_regex": r"[\w\-]{3,30}"}),
+    "ucoz": ("/index/8-0-{username}", "/index/8-0-{username}",
+             {"present_text": ["Информация о пользователе", "User's profile", "Інформація про користувача"],
+              "absent_text": ["Пользователь не найден", "User not found", "Користувача не знайдено"],
+              "crowded": True}),
+    "discourse": ("/u/{username}/summary", "/u/{username}.json",
+                  {"category": "forum", "username_regex": r"[\w.\-]{2,60}"}),
+}
+
+
+def widest_site(rule: str, host: str, nsfw: bool = False) -> Site:
+    """One of the small servers. A wiki also says where its interface and its pages are."""
+    kind, _, places = rule.partition(" ")
+    if kind == "mediawiki":
+        api, _, article = places.partition(" ")
+        page = article.replace("$1", "User:{username}")
+        ask = f"{api}?action=query&list=users&usprop=registration&format=json&ususers={{username}}"
+        more = {"category": "reference", "present_text": ['"userid":'],
+                "absent_text": ['"missing":', '"invalid":'],
+                "username_regex": r"[^#<>\[\]|{}/@:%&?=+\s]{2,85}"}
+    else:
+        page, ask, more = WIDEST_RULES[kind]
+    return Site(name=host, url=f"https://{host}{page}", probe_url=f"https://{host}{ask.replace('{host}', host)}",
+                **{"category": "social", **more}, tier=WIDEST, nsfw=nsfw)
+
+
+def load_widest(sites: list[Site]) -> list[Site]:
+    """The small servers that only the widest search asks, without those that `sites` already has.
+    They are kept apart, so that the other searches stay exactly as they are."""
+    data = json.loads(resources.files("osintpeek").joinpath("data/widest.json").read_text("utf-8"))
+    names, adult = {s.name.lower() for s in sites}, set(data["adult"])
+    hosts = {urlsplit(s.url).netloc.lower().removeprefix("www.") for s in sites}
+    return [widest_site(rule, host, host in adult) for rule, group in data["sites"].items() for host in group
+            if host not in names and host.removeprefix("www.") not in hosts]
+
+
+def with_widest(sites: list[Site]) -> list[Site]:
+    """All sites of the widest search. It meets so many at uCoz that also the usual ones there take turns."""
+    turns = [replace(s, crowded=True) if "/index/8-0-" in s.probe_url else s for s in sites]
+    return turns + load_widest(sites)
 
 
 def select_sites(
@@ -243,7 +358,11 @@ def select_sites(
     nsfw: bool = False,
     depth: int = FULL,
     countries: list[str] = (),
+    id_type: str | None = "",
+    networks: set[str] | None = frozenset(),
 ) -> list[Site]:
+    """`id_type`: only the sites that are asked for this kind of number; "" for usernames, None for both.
+    `networks`: which of Tor and I2P can be reached; None if it does not matter."""
     known = {s.name.lower() for s in sites}
     missing = [n for n in [*only, *exclude] if n.lower() not in known]
     if missing:
@@ -254,9 +373,16 @@ def select_sites(
     codes = {"gb" if c == "uk" else "!gb" if c == "!uk" else c for c in map(str.lower, countries)}
     without = {c[1:] for c in codes if c.startswith("!")}  # "!ru": every country but this one
     lands = {c for c in codes if not c.startswith("!")}
+    if lands and not only_l:  # few sites belong to a country, and none of the well-known ones says so
+        depth = max(depth, NORMAL)
+        if sum(s.tier <= depth and bool(lands & {c.lower() for c in s.countries}) for s in sites) < ENOUGH:
+            depth = max(depth, FULL)
     chosen = []
     for site in sites:
         name = site.name.lower()
+        if id_type is not None and site.id_type != id_type \
+                or networks is not None and site.network and site.network not in networks:
+            continue
         if name in exclude_l or (cats and site.category.lower() not in cats) \
                 or (lands and not lands & {c.lower() for c in site.countries}) \
                 or without & {c.lower() for c in site.countries}:

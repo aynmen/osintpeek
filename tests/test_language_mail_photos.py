@@ -23,6 +23,7 @@ from osintpeek import (
     identity,
     mail,
     noise,
+    overview,
     phone,
     photos,
     providers,
@@ -67,6 +68,7 @@ def interface_texts() -> set[str]:
                 texts.update(strings)
             elif name == "MailCheck":
                 texts.update(strings)
+    texts |= {*i18n._WITHOUT_COMMANDS.values(), overview.UNREACHABLE}
     texts |= {mail.OK, mail.BAD, mail.UNKNOWN, "missing", "changed", "added"}
     texts |= {*documents.FIELDS, *extract.ACTIVITY, *diagnose._ADVICE.values()}
     texts |= set(re.findall(r'"((?:exists|missing) if [^"]+)"', Path(diagnose.__file__).read_text("utf-8")))

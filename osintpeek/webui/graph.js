@@ -9,6 +9,7 @@ const ICONS = { // 24x24 outlines
   domain: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   email: 'M3 6h18v12H3ZM3 7l9 6 9-6',
   address: 'M4 4h16v6H4ZM4 14h16v6H4ZM7 7h.01M7 17h.01',
+  number: 'M9 4 7 20M17 4l-2 16M4 9h16M3 15h16',
   network: 'M9 3h6v5H9ZM3 16h6v5H3ZM15 16h6v5h-6ZM12 8v4M6 16v-4h12v4',
 };
 const RADIUS = {person: 22, username: 20, domain: 17, email: 15, account: 14, address: 11, network: 14};
@@ -18,6 +19,7 @@ class GraphView {
     this.canvas = canvas; this.on = on; this.ctx = canvas.getContext('2d');
     this.nodes = new Map(); this.edges = new Map(); this.hiddenTypes = new Set();
     this.removed = new Map(); this.era = 0; this.past = []; this.future = []; this.minScore = 0;
+    this.scans = new Map(); this.only = null; // the elements of each search, and the one that is shown
     this.selected = new Set(); this.view = {x: 0, y: 0, k: 1}; this.heat = 0; this.layout = 'organic';
     this.paths = Object.fromEntries(Object.entries(ICONS).map(([k, d]) => [k, new Path2D(d)]));
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -115,7 +117,8 @@ class GraphView {
     return {osintpeek: 1, nodes: [...this.nodes.values()].map(tidy), edges: [...this.edges.values()]};
   }
   radius(n) { return (RADIUS[n.type] || 14) + Math.min(10, Math.sqrt(this.links.get(n.id)?.size || 0) * 0.9); }
-  shown(n) { return !this.hiddenTypes.has(n.type) && !(this.hideDead && n.state === 'not resolved')
+  inScope(n) { return !this.only || this.scans.get(this.only).has(n.id) || ![...this.scans.values()].some(s => s.has(n.id)); }
+  shown(n) { return this.inScope(n) && !this.hiddenTypes.has(n.type) && !(this.hideDead && n.state === 'not resolved')
     && !(this.minScore && n.type === 'account' && n.score !== undefined && n.score < this.minScore); }
 
   // Layout
@@ -353,6 +356,7 @@ class GraphView {
   }
   picture() { // the whole graph, not just the visible part
     const nodes = [...this.nodes.values()].filter(n => this.shown(n)), xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
+    if (!nodes.length) return null; // everything is hidden
     const x0 = Math.min(...xs) - 90, y0 = Math.min(...ys) - 60, w = Math.max(...xs) + 90 - x0, h = Math.max(...ys) + 70 - y0;
     const d = Math.min(2, 8000 / Math.max(w, h)), c = document.createElement('canvas'); c.width = w * d; c.height = h * d;
     const old = this.selected; this.selected = new Set(); this.paint(c.getContext('2d'), w, h, {x: -x0, y: -y0, k: 1}, d); this.selected = old;

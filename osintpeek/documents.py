@@ -15,7 +15,7 @@ from xml.etree import ElementTree
 
 import httpx
 
-from .i18n import t
+from .i18n import http_failure, t
 from .net import FetchError, describe, random_headers
 from .photos import _client, public_host
 from .urls import host, split
@@ -33,16 +33,20 @@ _PDF = {"/Author": "author", "/Title": "title", "/Subject": "subject", "/Keyword
 FIELDS = tuple(dict.fromkeys([*_OFFICE.values(), *_PDF.values()]))
 
 
+class Unreadable(ValueError):
+    """With an explanation for the user, unlike the errors of the libraries."""
+
+
 def read_document(data: bytes) -> dict[str, str]:
     """Raises ValueError if this is not a document of a known kind."""
     if len(data) > MAX_BYTES:
-        raise ValueError(t("the file is larger than {n} MB", n=MAX_BYTES // 1_000_000))
+        raise Unreadable(t("the file is larger than {n} MB", n=MAX_BYTES // 1_000_000))
     if b"%PDF-" in data[:1024]:
         facts = _pdf(data)
     elif data[:4] == b"PK\x03\x04":
         facts = _office(data)
     else:
-        raise ValueError(t("not a PDF, Word, Excel, PowerPoint or OpenDocument file"))
+        raise Unreadable(t("not a PDF, Word, Excel, PowerPoint or OpenDocument file"))
     return {k: facts[k] for k in FIELDS if facts.get(k)}
 
 
@@ -58,13 +62,13 @@ def _pdf(data: bytes) -> dict[str, str]:
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):
-            raise ValueError(t("the file needs a password"))
+            raise Unreadable(t("the file needs a password"))
         info = reader.metadata or {}
         facts = {name: _tidy(info.get(key)) for key, name in _PDF.items()}
-    except ValueError:
+    except Unreadable:
         raise
     except Exception as exc:  # damaged files fail inside pypdf in many ways
-        raise ValueError(t("the file is damaged")) from exc
+        raise Unreadable(t("the file is damaged")) from exc
     for key in ("created", "changed", "source changed"):
         match = re.match(r"(?:D:)?(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?", facts[key])
         if match:
@@ -79,13 +83,13 @@ def _office(data: bytes) -> dict[str, str]:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names = [n for n in ("docProps/core.xml", "docProps/app.xml", "meta.xml") if n in archive.namelist()]
             if not names:
-                raise ValueError(t("not a PDF, Word, Excel, PowerPoint or OpenDocument file"))
+                raise Unreadable(t("not a PDF, Word, Excel, PowerPoint or OpenDocument file"))
             for name in names:
                 with archive.open(name) as f:
                     text = f.read(_MAX_XML + 1)
                 # Office programs never write a DTD. In one, a few bytes can expand to gigabytes.
                 if len(text) > _MAX_XML or b"<!" in text.replace(b"<!--", b""):
-                    raise ValueError(t("the file is damaged"))
+                    raise Unreadable(t("the file is damaged"))
                 for element in ElementTree.fromstring(text).iter():
                     tag = element.tag.rpartition("}")[2] if isinstance(element.tag, str) else ""
                     if name == "meta.xml" and tag == "creator":
@@ -94,13 +98,10 @@ def _office(data: bytes) -> dict[str, str]:
                         field = _OFFICE.get(tag, "")
                     if field and _tidy(element.text):
                         facts.setdefault(field, _tidy(element.text))
-    except (zipfile.BadZipFile, ElementTree.ParseError, RuntimeError, NotImplementedError, EOFError, KeyError,
-            zipfile.LargeZipFile, OSError) as exc:
-        raise ValueError(t("the file is damaged")) from exc
-    except Exception as exc:
-        if isinstance(exc, ValueError):
-            raise
-        raise ValueError(t("the file is damaged")) from exc  # such as zlib.error
+    except Unreadable:
+        raise
+    except Exception as exc:  # zipfile, zlib and the XML reader each have errors of their own
+        raise Unreadable(t("the file is damaged")) from exc
     for key in ("created", "changed"):
         if match := re.match(r"(\d{4}-\d\d-\d\d)T(\d\d:\d\d)", facts.get(key, "")):
             facts[key] = " ".join(match.groups())
@@ -117,7 +118,7 @@ def fetch_document(url: str, *, proxy: str | None = None, transport=None) -> byt
         data = bytearray()
         async with _client(proxy, transport) as client, client.stream("GET", url, headers=random_headers()) as r:
             if r.status_code >= 400:
-                raise FetchError(f"HTTP {r.status_code}")
+                raise FetchError(http_failure(r.status_code))
             async for chunk in r.aiter_bytes():
                 data.extend(chunk)
                 if len(data) > MAX_BYTES:

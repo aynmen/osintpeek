@@ -8,7 +8,7 @@ const STATE = () => ({running: T("running"), done: T("finished"), stopped: T("st
 function follow(id) { watched = id; lines = 0; $('#log')?.replaceChildren(); }
 function forget(id) { // a scan that was closed or deleted leaves every view
   for (const [k, url] of shots) if (k.startsWith(id + '/')) { if (url) URL.revokeObjectURL(url); shots.delete(k); }
-  delete scans[id]; delete seen[id]; if (table === id) table = null;
+  delete scans[id]; delete seen[id]; graph.scans.delete(id); if (table === id) table = null;
   if (watched === id) follow(jobs.at(-1)?.id || null);
 }
 async function poll() {
@@ -30,9 +30,9 @@ async function poll() {
       if (before[j.id] && j.changes > before[j.id].changes) toast(T("{name}: {n} changes", {name: j.title, n: j.changes - before[j.id].changes}));
       if (before[j.id]?.status === 'running' && j.status !== 'running') {
         toast(`${j.title}: ${STATE()[j.status]}`);
-        if (j.feature === 'sites_update') { const fresh = await api('init'); S.list_age = fresh.list_age; S.categories = fresh.categories; }
+        if (j.feature === 'sites_update') { const fresh = await api('init'); S.list_age = fresh.list_age; S.categories = fresh.categories; S.depths = fresh.depths; }
         if (j.feature === 'setup') { const fresh = await api('init'); S.browser = fresh.browser; S.pictures = fresh.pictures; if (current === 'program') show('program'); }
-        if (current === 'sites' && j.feature === 'sites_update') show('sites');
+        if (current === 'sites' && j.feature.startsWith('sites_')) show('sites');
         if (current === 'saved' || current === 'evidence' && j.feature === 'evidence') show(current);
         if (j.feature === 'sites_care') S.last_check = Date.now() / 1000;
       }
@@ -44,11 +44,17 @@ async function load(id) {
   const data = scans[id] = await api('data', undefined, {job: id});
   graph.hideDead = data.kind === 'domain' ? $('#dead')?.getAttribute('aria-pressed') !== 'true' : graph.hideDead;
   if (id === watched) table = id;
-  samePeople(data.graph); graph.add(data.graph, null, again === id ? Infinity : +id);
+  samePeople(data.graph); graph.scans.set(id, new Set(data.graph.nodes.map(n => n.id))); scopeGraph(); graph.add(data.graph, null, again === id ? Infinity : +id);
   graph.era = Math.max(...jobs.map(j => +j.id), 0); if (again === id) again = null;
   if (!graph.width || $('#stage').offsetParent === null || $('#graphview').hidden) graph.stale = true;
   refresh();
   if (data.left_out && load.told !== id) { load.told = id; toast(T("Only in the table and the report, because there are too many: {n}", {n: data.left_out})); }
+}
+// The graph shows the search that is looked at, or all of them. What the user added is always there.
+function scopeGraph() {
+  const only = !scopeGraph.all && graph.scans.size > 1 && graph.scans.has(table) ? table : null;
+  if (graph.only === only) return false;
+  graph.only = only; return true;
 }
 function samePeople(data) { // someone who owns an account that is already owned in the graph is no second person
   const owners = {};
@@ -64,7 +70,7 @@ const minutes = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const rows = new Map(); // id: {mark, el, bar, info}
 function jobRow(j) {
   const mark = JSON.stringify([j.title, j.status, j.saved, j.scan, j.report, j.waiting, S.language]), old = rows.get(j.id);
-  const text = [j.total && j.status === 'running' && !j.waiting ? T("{n} of {m} checked", {n: big(j.done), m: big(j.total)}) : '', j.scan ? T("found: {n}", {n: big(j.found)}) : '', j.changes ? T("changes: {n}", {n: j.changes}) : '', j.seconds ? minutes(j.seconds) : '', j.saved ? T("saved") : ''].filter(Boolean).join(' · ');
+  const text = [j.stage && j.status === 'running' && !j.waiting ? j.stage : '', j.total && j.status === 'running' && !j.waiting ? T("{n} of {m} checked", {n: big(j.done), m: big(j.total)}) : '', j.scan ? T("found: {n}", {n: big(j.found)}) : '', j.changes ? T("changes: {n}", {n: j.changes}) : '', j.seconds ? minutes(j.seconds) : '', j.saved ? T("saved") : ''].filter(Boolean).join(' · ');
   let row = old;
   if (old?.mark !== mark) {
     const info = h('span', {class: 'info'}), bar = h('i'), working = j.status === 'running' && !j.waiting;
@@ -96,7 +102,9 @@ const roomy = matchMedia('(min-width:1001px)'); roomy.addEventListener('change',
 function drawJobs() {
   // The search on the screen stands in the header, others in a list below it
   const now = jobs.find(j => j.id === watched), first = !roomy.matches || !$('#topjob') ? null : now && !scans[now.id] ? now : jobs.find(j => j.id === table) || now || jobs.at(-1), rest = jobs.filter(j => j !== first);
-  arrange($('#jobs'), rest.reverse().map(jobRow)); if ($('#topjob')) arrange($('#topjob'), first ? [jobRow(first)] : []);
+  rest.reverse(); const few = drawJobs.all ? rest : rest.filter((j, i) => i < 2 || j.status === 'running'), more = drawJobs.more = drawJobs.more || h('button', {class: 'link morejobs', onclick: () => { drawJobs.all = !drawJobs.all; drawJobs(); }});
+  more.textContent = drawJobs.all ? T("Show fewer searches") : T("Show all searches ({n})", {n: rest.length}); $('#jobs').classList.toggle('all', !!drawJobs.all);
+  arrange($('#jobs'), [...few.map(jobRow), ...rest.length > 2 && (drawJobs.all || few.length < rest.length) ? [more] : []]); if ($('#topjob')) arrange($('#topjob'), first ? [jobRow(first)] : []);
   for (const id of rows.keys()) if (!jobs.some(j => j.id === id)) rows.delete(id);
   $('#log').hidden = !watched || !drawJobs.log; $('#output').hidden = !rest.length && $('#log').hidden;
   $('#logswitch').hidden = !watched; $('#logswitch').setAttribute('aria-pressed', !!drawJobs.log);
@@ -125,10 +133,12 @@ function drawSummary() {
     box.replaceChildren(head, tiles([[T("Subdomains"), data.rows.length], ...data.states.slice(0, 5).map(s => [s.name, s.count])]), h('div', {class: 'cards'},
       Object.keys(data.registration).length ? card(T("Registration"), pairs(data.registration)) : '',
       Object.values(data.records).some(v => v.length) ? card(T("DNS records"), ...data.advice.map(a => h('p', {}, '⚠ ' + a)), ...recordList(data.records)) : '',
+      data.leaks.length ? card(T("Known leaks of this site"), ...data.leaks.map(x => h('div', {class: 'any'}, h('b', {}, x.date), ' ', web(x.url, x.name), h('div', {class: 'muted small', dir: 'ltr'}, `${big(x.accounts)} · ${x.data.slice(0, 6).join(', ')}`)))) : '',
       data.technologies.length ? card(T("Technologies"), ...bars(data.technologies)) : '', data.changes.length ? card(T("Changes"), changeList(data.changes.slice(0, 30))) : ''));
     return;
   }
   const o = data.overview;
+  if (data.problem) head.append(h('p', {class: 'bad'}, '⚠ ' + data.problem));
   box.replaceChildren(head, tiles([[T("confirmed"), o.confirmed], [T("probable"), o.probable], [T("review"), o.review]]), h('p', {class: 'muted small'}, T("A matching username does not prove that accounts belong to the same person.")), h('div', {class: 'cards'},
     data.usernames.length ? nameCard(data, card) : '',
     data.facts.length ? card(T("What the linked profiles say"), ...data.facts.map(f => h('div', {}, h('b', {}, f.name), ...f.values.map(v => h('div', {class: 'any', dir: 'auto'}, v.value, ' ', h('span', {class: 'muted small'}, v.sites.join(', '))))))) : '',
@@ -136,6 +146,8 @@ function drawSummary() {
     o.timeline.length ? card(T("Timeline"), h('ul', {class: 'when'}, o.timeline.map(d => h('li', {}, h('b', {}, d.date), `${d.event} · `, web(d.url, `${d.site}: ${d.username}`))))) : '',
     data.changes.length ? card(T("Changes"), changeList(data.changes.slice(0, 30))) : '',
     data.trail.length ? card(T("How one thing led to another"), ...data.trail.map(s => h('div', {class: 'any'}, h('bdi', {}, s.from), S.language === 'ar' ? ' ← ' : ' → ', h('b', {}, h('bdi', {}, s.to)), h('div', {class: 'muted small'}, s.why + (s.source ? ` (${s.source})` : ''))))) : '',
+    data.posts.length ? card(T("Recent public posts"), ...data.posts.map(f => h('div', {}, h('b', {}, web(f.url, `${f.site}: ${f.username}`)), h('ul', {class: 'when'}, f.posts.map(p => h('li', {}, h('b', {}, p.date), h('span', {dir: 'auto'}, web(p.url, p.text)))))))) : '',
+    data.companies.some(f => f.items.length) ? card(T("Companies under this name"), h('p', {class: 'muted small'}, T("Somebody else may have the same name, so check each entry.")), ...data.companies.flatMap(f => f.items.slice(0, 12).map(i => h('div', {class: 'any'}, web(i.url, i.company), h('div', {class: 'muted small'}, [i.person, i.role, i.place, i.current === false && T("former"), f.source].filter(Boolean).join(' · ')))))) : '',
     data.leads.length ? card(T("Leads from the profiles"), h('p', {class: 'muted small'}, T("A profile may name friends or employers, so check each lead.")), ...data.leads.slice(0, 20).map(leadRow)) : '',
     data.owners.length ? card(T("Published under the addresses"), ...data.owners.map(w => h('div', {}, h('b', {dir: 'ltr'}, w.address), h('span', {class: 'muted small'}, ` ${w.source}`), w.names.length ? h('div', {dir: 'auto'}, w.names.join(', ')) : '', pairs(w.facts), w.accounts.map(a => h('div', {class: 'small'}, web(a.url, `${a.site}: ${a.username}`))), (w.mentions || []).map(m => h('div', {class: 'small'}, web(m.url, m.title)))))) : '',
     o.activity.length ? card(T("Size and activity"), h('div', {class: 'scroll'}, h('table', {class: 'plain'}, h('thead', {}, h('tr', {}, [T("Account"), T("followers"), T("posts"), T("last active")].map(x => h('th', {}, x)))), h('tbody', {}, o.activity.slice(0, 25).map(a => h('tr', {}, h('td', {}, web(a.url, `${a.site}: ${a.username}`)), h('td', {}, big(a.followers)), h('td', {}, big(a.posts)), h('td', {}, a['last active'] || ''))))))) : '',
@@ -195,6 +207,8 @@ function drawCards() {
   const q = drawCards.parts, levels = new Map(), option = (list, value, all) => [h('option', {value: ''}, all), ...list.map(x => h('option', {value: x, selected: x === value}, x))];
   for (const r of data.rows) { const l = levels.get(r.code) || {name: r.status, n: 0}; l.n++; levels.set(r.code, l); }
   q.head.replaceChildren(h('div', {class: 'row'}, scanPick() || ''), h('div', {class: 'muted'}, data.kind === 'domain' ? T("Subdomains: {n}", {n: big(data.rows.length)}) : T("Accounts: {n}. The same username does not prove the same person.", {n: big(data.rows.length)})));
+  if (data.problem) q.head.append(h('p', {class: 'item bad'}, '⚠ ' + data.problem, ' ', h('button', {onclick: () => show('network')}, T("Network"))));
+  if (data.wildcard) q.head.append(h('p', {class: 'muted small'}, '⚠ ' + T("This domain answers for every name, also for made-up ones (wildcard DNS). These names prove nothing by themselves: {n}", {n: big(data.wildcard)})));
   if (data.map?.places.length) q.head.append(h('button', {class: 'where', onclick: () => show('map')}, icon('map'), `${T("Places in the profiles")}: ${data.map.places.slice(0, 4).map(p => p.name).join(S.language === 'ar' ? '، ' : ', ')}${data.map.places.length > 4 ? ' …' : ''} · ${T("Show on the map")}`));
   q.chips.replaceChildren(...[['', {name: T("all"), n: data.rows.length}], ...levels].map(([k, l]) => h('button', {'aria-pressed': look.level === k, onclick: () => { look.level = k; look.limit = 60; drawCards(); }}, `${l.name} ${big(l.n)}`)));
   const kinds = [...new Set(data.rows.map(r => r.category).filter(Boolean))].sort(), names = data.usernames?.length > 1 ? data.usernames.map(u => u.username) : [];
@@ -214,7 +228,7 @@ function drawCards() {
 // Pictures for the visible cards. They stay in memory, like those of the page "Profile pictures".
 function faceKeys(job) {
   const mark = `${job} ${scans[job]?.rows.length}`;
-  if (faceKeys.mark !== mark) { faceKeys.mark = mark; faceKeys.list = api('previews', undefined, {job}).then(list => new Map(list.filter(a => a.picture).map(a => [`account:${a.site}: ${a.username}`.toLowerCase(), a.key])), e => { faceKeys.mark = ''; throw e; }); }
+  if (faceKeys.mark !== mark) { faceKeys.mark = mark; faceKeys.list = api('previews', undefined, {job}).then(list => new Map(list.filter(a => a.picture).map(a => [a.id, a.key])), e => { faceKeys.mark = ''; throw e; }); }
   return faceKeys.list;
 }
 const asked = new Map(); // pictures on their way
@@ -239,8 +253,11 @@ async function faces(job) {
 
 // Start page: one box for everything
 const ENDS = 'com|net|org|io|dev|app|info|edu|gov|me|co|ai|tv|xyz|online|site|store|tech|sa|ae|eg|iq|jo|kw|qa|bh|om|ye|sy|lb|ps|ma|dz|tn|ly|sd|tr|ir|de|fr|es|it|nl|be|ch|at|uk|ie|us|ca|mx|br|ar|ru|ua|pl|cz|se|no|fi|dk|pt|gr|in|cn|jp|kr|au|nz|za|eu';
+// Only the numbers that cannot be anything else
+const numberKind = text => /^(7656119\d{10}|STEAM_[0-5]:[01]:\d+|\[U:1:\d+\])$/i.test(text) ? 'steam' : /^(https?:\/\/orcid\.org\/)?\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/i.test(text) ? 'orcid' : '';
 function guess(text) {
   text = text.trim();
+  if (numberKind(text)) return 'number';
   if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) return 'email';
   if (/^https?:\/\/[^/]+\/./i.test(text)) return 'profile';
   if (/^\+?[\d\s().-]{7,}$/.test(text) && text.replace(/\D/g, '').length >= 7) return 'phone';
@@ -249,7 +266,7 @@ function guess(text) {
 }
 function drawHome() {
   const values = drafts.home = {text: '', depth: 'quick', ...drafts.home}, pills = h('div', {class: 'pills', role: 'group', 'aria-label': T("What are you looking for?")}), what = h('p', {class: 'what'}), seg = h('div', {role: 'group', 'aria-label': T("How widely to search")});
-  const KINDS = [['username', 'username', T("Username"), T("Finds the accounts that use this username.")], ['name', 'person', T("Full name"), T("Finds profiles that show this name.")], ['email', 'email', T("E-mail"), T("Searches for the whole address: accounts, names and pages that show exactly it.")],
+  const KINDS = [['username', 'username', T("Username"), T("Finds the accounts that use this username.")], ['number', 'number', T("Account number"), T("Finds the account behind a number such as a Steam ID.")], ['name', 'person', T("Full name"), T("Finds profiles that show this name.")], ['email', 'email', T("E-mail"), T("Searches for the whole address: accounts, names and pages that show exactly it.")],
     ['phone', 'phone', T("Phone number"), T("Shows the country and the kind of number, without asking anybody.")], ['subdomains', 'domain', T("Domain"), T("Finds subdomains and registration in public records.")], ['profile', 'page', T("Profile page"), T("Reads one page and the accounts it links to.")]];
   const kind = () => values.kind || guess(values.text);
   const draw = () => {
@@ -263,6 +280,7 @@ function drawHome() {
     e.preventDefault(); const text = values.text.trim(), k = kind(); if (!text) { input.focus(); return; }
     values.text = ''; values.kind = null;
     if (k === 'email') { checkMail(text); return; }
+    if (k === 'number') { const type = numberKind(text); show(k, {usernames: text, ...(type && {id_type: type})}, !!type); return; }
     show(k, {username: {usernames: text, depth: values.depth}, name: {name: text, depth: values.depth}, phone: {number: text}, subdomains: {domain: text}, profile: {url: text}}[k], true);
   };
   const tile = (id, i, title, text) => h('button', {onclick: () => show(id)}, h('span', {class: 'badge'}, icon(i)), h('span', {}, h('b', {}, title), h('span', {class: 'muted small'}, text)));
@@ -284,6 +302,7 @@ let table = null, sorting = ['', 1];
 function drawTable() {
   const box = $('#tableview'), ids = Object.keys(scans);
   if (!scans[table]) table = ids.at(-1) || null;
+  if (scopeGraph()) { if ($('#graphview').hidden) graph.stale = true; else graph.arrange(true); refresh(); return; }
   drawCards(); drawSummary(); drawMap();
   if (box.hidden) return;
   const data = scans[table];
@@ -413,10 +432,12 @@ function addEntity(type, x, y) {
 }
 
 function refresh() {
-  const count = {};
-  for (const n of graph.nodes.values()) count[n.type] = (count[n.type] || 0) + 1;
-  const dead = [...graph.nodes.values()].filter(n => n.state === 'not resolved').length;
-  $('#legend').replaceChildren(...Object.keys(TYPES).filter(k => count[k]).map(k => h('button', {'aria-pressed': !graph.hiddenTypes.has(k), title: T("Show or hide"), onclick: () => { graph.hiddenTypes.has(k) ? graph.hiddenTypes.delete(k) : graph.hiddenTypes.add(k); refresh(); graph.arrange(); }}, h('span', {class: `dot t-${k}`}), `${typeName(k)} ${count[k]}`)),
+  const count = {}, inside = [...graph.nodes.values()].filter(n => graph.inScope(n));
+  for (const n of inside) count[n.type] = (count[n.type] || 0) + 1;
+  const dead = inside.filter(n => n.state === 'not resolved').length;
+  const which = graph.scans.size > 1 && h('label', {}, h('select', {class: 'which', 'aria-label': T("Scan"), onchange: e => { scopeGraph.all = !e.target.value; if (e.target.value) table = e.target.value; scopeGraph(); graph.arrange(true); refresh(); drawJobs(); }},
+    h('option', {value: '', selected: !graph.only}, T("All searches")), [...graph.scans.keys()].map(i => h('option', {value: i, selected: graph.only === i}, jobs.find(j => j.id === i)?.title || i))));
+  $('#legend').replaceChildren(...which ? [which] : [], ...Object.keys(TYPES).filter(k => count[k]).map(k => h('button', {'aria-pressed': !graph.hiddenTypes.has(k), title: T("Show or hide"), onclick: () => { graph.hiddenTypes.has(k) ? graph.hiddenTypes.delete(k) : graph.hiddenTypes.add(k); refresh(); graph.arrange(); }}, h('span', {class: `dot t-${k}`}), `${typeName(k)} ${count[k]}`)),
     dead ? h('button', {id: 'dead', 'aria-pressed': !graph.hideDead, onclick: () => { graph.hideDead = !graph.hideDead; refresh(); graph.arrange(true); }}, `${T("without DNS")} ${dead}`) : '',
     count.account ? h('label', {}, T("Accounts:"), h('select', {onchange: e => { graph.minScore = +e.target.value; graph.arrange(true); }}, [[0, T("all")], [45, T("probable or better")], [70, T("confirmed only")]].map(([v, l]) => h('option', {value: v, selected: graph.minScore === v}, l)))) : '');
   $('#empty').hidden = graph.nodes.size > 0;

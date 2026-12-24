@@ -20,10 +20,13 @@ from .common import UsageError, console
 from .domain_scan import FINAL, DomainOptions, scan_domain
 from .domains import (
     SOURCES,
+    WILDCARD,
     Subdomain,
+    best_first,
     clean_domain,
     in_scope,
     mail_advice,
+    shown_state,
 )
 from .files import write_file
 from .i18n import t
@@ -42,12 +45,12 @@ def cmd_domain(args) -> int:
         raise UsageError(t("not a domain: {name}", name=args.domain))
     scope = []
     for entry in args.scope or [domain]:
-        cleaned = clean_domain(entry)
+        cleaned = clean_domain(entry.removeprefix("="))
         if not cleaned or not in_scope(cleaned, [domain]):
             raise UsageError(t("the scope must lie inside {domain}: {name}", domain=domain, name=entry))
-        scope.append(cleaned)
+        scope.append("=" + cleaned if entry.startswith("=") else cleaned)
     skip = common.skipped_sources(args)
-    console.print(f"{t('Domain')}: {domain}\n{t('Scope')}: {', '.join(scope)}\n"
+    console.print(f"{t('Domain')}: {domain}\n{t('Scope')}: {', '.join(s.removeprefix('=') for s in scope)}\n"
                   f"{t('Sources')}: {', '.join(s for s in SOURCES if s not in skip)}", highlight=False)
     console.print(t("Direct requests to the target: yes") if args.probe
                   else t("Direct requests to the target: no (add --probe)"))
@@ -73,7 +76,7 @@ def cmd_domain(args) -> int:
     accounts, usernames = _people(args)
     related = [a for a in accounts if in_scope(a["host"], [domain])]
     while True:
-        state = {"subdomains": [], "mentions": [], "counts": {}, "registration": {}, "records": {},
+        state = {"subdomains": [], "mentions": [], "counts": {}, "registration": {}, "records": {}, "leaks": [],
                  "interrupted": False}
         try:
             # After a finished scan everything is looked at again, to find changes;
@@ -84,6 +87,8 @@ def cmd_domain(args) -> int:
         found: list[Subdomain] = state["subdomains"]
         rows = [s.to_dict() for s in found]
         changes = compare_domains(known, rows) if known and not state["interrupted"] else []
+        if not (known and args.watch):
+            _show_leaks(state["leaks"])
         _show(found, related, state["mentions"], state["registration"], state["records"],
               bool(known) and args.watch)
         if known and not state["interrupted"]:
@@ -147,7 +152,8 @@ def _save(args, domain, scope, directory: Path, state, changes, related) -> bool
         _screenshots(args, scope, directory, found)
     meta = {"tool": f"osintpeek {__version__}", "domain": domain, "scope": scope, "probed": args.probe,
             "sources": state["counts"], "registration": state["registration"],
-            "records": state["records"], "advice": mail_advice(state["records"]), "changes": history[-200:],
+            "records": state["records"], "leaks": state["leaks"],
+            "advice": mail_advice(state["records"]), "changes": history[-200:],
             "related_accounts": related, "readme_mentions": state["mentions"], "language": i18n.language(),
             "finished": now, "complete": not state["interrupted"]}
     common.save_reports(write_domain_reports, found, meta, directory, args.format)
@@ -198,6 +204,14 @@ def print_changes(changes: list[dict]) -> None:
         console.print("  … " + t("more in the report: {n}", n=len(changes) - 50))
 
 
+def _show_leaks(leaks: list[dict]) -> None:
+    if leaks:
+        console.print("\n[bold]" + t("Known leaks of this site") + "[/]")
+    for x in leaks[:20]:
+        console.print(f"  {x['date']}  {escape(x['name'])}: {x['accounts']:,}  "
+                      f"[dim]{escape(', '.join(x['data'][:5]))}[/]", highlight=False)
+
+
 def _show(found: list[Subdomain], related: list[dict], mentions: list[dict],
           registration: dict, records: dict, short: bool = False) -> None:
     if short:  # later rounds of --watch only show what changed
@@ -215,7 +229,9 @@ def _show(found: list[Subdomain], related: list[dict], mentions: list[dict],
         for line in mail_advice(records):
             console.print(f"  [yellow]! {escape(t(line))}[/]", highlight=False, soft_wrap=True)
         console.print()
-    shown = [s for s in found if s.state != "not resolved" or s.potential_takeover]
+    shown = [s for s in best_first(found) if s.state != "not resolved" or s.potential_takeover]
+    if wild := sum(shown_state(s) == "wildcard DNS" for s in found):
+        console.print("[yellow]" + t(WILDCARD, n=wild) + "[/]", highlight=False)
     if shown:
         table = Table(box=None)
         for column in ("Subdomain", "Result", "Details", "Sources"):
@@ -223,8 +239,9 @@ def _show(found: list[Subdomain], related: list[dict], mentions: list[dict],
         for s in shown[:100]:
             detail = " · ".join(filter(None, [str(s.status_code or ""), s.title,
                                               ", ".join(s.technologies) or s.server,
-                                              t("wildcard DNS") if s.wildcard else ""]))
-            table.add_row(escape(s.name), f"[{_STYLE.get(s.state, 'default')}]{t(s.state)}[/]",
+                                              t("wildcard DNS") if s.wildcard and s.state != "not probed" else ""
+                                              ]))
+            table.add_row(escape(s.name), f"[{_STYLE.get(s.state, 'default')}]{t(shown_state(s))}[/]",
                           escape(detail or " · ".join(filter(None, [", ".join(s.cname or s.addresses[:2]),
                                                              s.network]))),
                           escape(", ".join(s.sources)))

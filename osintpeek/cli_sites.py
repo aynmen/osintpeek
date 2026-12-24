@@ -26,26 +26,30 @@ from .sites import (
     broken_names,
     least_recent,
     load_sites,
+    load_widest,
     note_checked,
     select_sites,
     user_sites_dir,
+    with_widest,
     write_names,
 )
 
 
-def pick_sites(args) -> list[Site]:
+def pick_sites(args, id_type: str | None = "", networks: set[str] | None = frozenset()) -> list[Site]:
     if args.no_builtin and not args.sites:
         raise UsageError(t("--no-builtin needs --sites"))
     sites = load_sites(args.sites, builtin=not args.no_builtin)
+    if args.depth == "widest" and not args.no_builtin:
+        sites = with_widest(sites)
     chosen = select_sites(sites, args.only, args.exclude, args.category, args.nsfw,
-                          DEPTHS[args.depth or "normal"], args.country)
+                          DEPTHS[args.depth or "normal"], args.country, id_type, networks)
     if not chosen:
         raise UsageError(t("no sites match the selection"))
     return chosen
 
 
 def cmd_list(args) -> int:
-    sites = pick_sites(args)
+    sites = pick_sites(args, None, None)
     table = Table(box=None)
     for column in ("Site", "Category", "Profile URL", "Notes"):
         table.add_column(t(column), overflow="fold")
@@ -87,15 +91,19 @@ def cmd_update(args) -> int:
             {"source": url, "license": licence, "sites": [s.to_dict() for s in sites]}, ensure_ascii=False),
             private=False)
         console.print(f"{name.removeprefix('z-')}: {t('Sites: {n}', n=len(sites))} ({licence})", highlight=False)
-    sites = [s for s in load_sites() if not s.disabled]
-    for depth, tier in DEPTHS.items():
-        console.print(f"--depth {depth}: " + t("Sites: {n}", n=sum(s.tier <= tier for s in sites)),
-                      highlight=False)
+    sites = load_sites()
+    sites = [s for s in sites + load_widest(sites) if not s.disabled]
+    # The same numbers as a search has: without adult sites, account numbers and hidden services.
+    counts = {name: len(select_sites(sites, depth=tier)) for name, tier in DEPTHS.items()}
+    console.print(t("Quick: {quick} sites. Normal: {normal}. Full: {full}. Widest: {widest}.", **counts),
+                  highlight=False)
     return 1 if failed else 0
 
 
 def _is_broken(result: Result) -> bool:
     """Blocked and slow sites are not broken: they may work later or elsewhere."""
+    if "control_inconclusive" in result.reasons:  # found, but the second answer was a refusal
+        return False
     if {"same_as_control", "control_also_matched"} & set(result.reasons):
         return True
     if result.status is Status.ERROR:
@@ -104,11 +112,12 @@ def _is_broken(result: Result) -> bool:
 
 
 def cmd_check(args) -> int:
-    sites = [s for s in pick_sites(args) if s.known]
+    sites = [s for s in pick_sites(args, None, common.networks_from(args)) if s.known]
     if args.prune:  # sites that failed earlier get another chance
         have, broken = {s.name for s in sites}, broken_names()
         sites += [s for s in load_sites(args.sites, builtin=not args.no_builtin)
-                  if s.name in broken - have and s.known and not (args.only or args.category or args.country)]
+                  if s.name in broken - have and s.known and s.tier <= DEPTHS[args.depth or "normal"]
+                  and not (args.only or args.category or args.country)]
     if args.rotate:
         sites = least_recent(sites)[:args.rotate]
     by_name = {s.name: s for s in sites}
@@ -123,6 +132,7 @@ def cmd_check(args) -> int:
                 def record(result: Result) -> None:
                     results.append(result)
                     progress.advance(task)
+                    common.tell_window(t("Testing"), len(results), len(sites))
                     if not console.is_terminal and len(results) % 100 == 0:  # no bar in a log
                         console.print(f"{t('Testing')}: {len(results)}/{len(sites)}", highlight=False)
 
@@ -155,6 +165,9 @@ def cmd_check(args) -> int:
         console.print(table)
     console.print(t("Sites that passed: {n} of {m}", n=len(passed), m=len(results)))
     broken = {r.site for r in failed if _is_broken(r)}
+    if failed:
+        console.print(t("Refuse automatic checks or did not answer: {n}. Do not work any more: {m}",
+                        n=len(failed) - len(broken), m=len(broken)))
     # Without a connection every site looks dead. That must not empty the list.
     offline = bool(results) and all(r.status is Status.ERROR for r in results) \
         or len(results) >= 10 and len(broken) > len(results) / 2

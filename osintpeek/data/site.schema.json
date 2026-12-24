@@ -2,57 +2,201 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "osintpeek site database",
   "oneOf": [
-    {"type": "array", "items": {"$ref": "#/$defs/site"}},
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/site"
+      }
+    },
     {
       "type": "object",
-      "required": ["sites"],
+      "required": [
+        "sites"
+      ],
       "properties": {
-        "sites": {"type": "array", "items": {"$ref": "#/$defs/site"}},
-        "source": {"type": "string"},
-        "license": {"type": "string"}
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/site"
+          }
+        },
+        "source": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        }
       }
     }
   ],
   "$defs": {
     "texts": {
       "oneOf": [
-        {"type": "string", "minLength": 1},
-        {"type": "array", "items": {"type": "string", "minLength": 1}}
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       ]
     },
     "statuses": {
       "oneOf": [
-        {"type": "integer", "minimum": 100, "maximum": 599},
-        {"type": "array", "items": {"type": "integer", "minimum": 100, "maximum": 599}}
+        {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          }
+        }
       ]
     },
     "site": {
       "type": "object",
-      "required": ["name", "url"],
+      "required": [
+        "name",
+        "url"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": {"type": "string", "minLength": 1},
-        "url": {"type": "string", "pattern": "^https?://"},
-        "probe_url": {"type": "string", "pattern": "^https?://"},
-        "category": {"type": "string"},
-        "method": {"enum": ["GET", "POST", "HEAD", "PUT", "get", "post", "head", "put"]},
-        "body": {"type": ["string", "null"]},
-        "headers": {"type": "object", "additionalProperties": {"type": "string"}},
-        "username_regex": {"type": ["string", "null"]},
-        "strip_chars": {"type": "string"},
-        "present_status": {"$ref": "#/$defs/statuses"},
-        "absent_status": {"$ref": "#/$defs/statuses"},
-        "present_text": {"$ref": "#/$defs/texts"},
-        "absent_text": {"$ref": "#/$defs/texts"},
-        "absent_body": {"$ref": "#/$defs/texts"},
-        "block_text": {"$ref": "#/$defs/texts"},
-        "follow_redirects": {"type": "boolean"},
-        "requires_browser": {"type": "boolean"},
-        "nsfw": {"type": "boolean"},
-        "disabled": {"type": "boolean"},
-        "countries": {"$ref": "#/$defs/texts"},
-        "tier": {"enum": [1, 2, 3]},
-        "known": {"$ref": "#/$defs/texts"}
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "probe_url": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "category": {
+          "type": "string"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "HEAD",
+            "PUT",
+            "get",
+            "post",
+            "head",
+            "put"
+          ]
+        },
+        "body": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "username_regex": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "strip_chars": {
+          "type": "string"
+        },
+        "present_status": {
+          "$ref": "#/$defs/statuses"
+        },
+        "absent_status": {
+          "$ref": "#/$defs/statuses"
+        },
+        "present_text": {
+          "$ref": "#/$defs/texts"
+        },
+        "absent_text": {
+          "$ref": "#/$defs/texts"
+        },
+        "absent_body": {
+          "$ref": "#/$defs/texts"
+        },
+        "block_text": {
+          "$ref": "#/$defs/texts"
+        },
+        "follow_redirects": {
+          "type": "boolean"
+        },
+        "requires_browser": {
+          "type": "boolean"
+        },
+        "try_browser": {
+          "type": "boolean"
+        },
+        "nsfw": {
+          "type": "boolean"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "countries": {
+          "$ref": "#/$defs/texts"
+        },
+        "tier": {
+          "enum": [
+            1,
+            2,
+            3
+          ]
+        },
+        "known": {
+          "$ref": "#/$defs/texts"
+        },
+        "id_type": {
+          "enum": [
+            "steam",
+            "vk",
+            "ok",
+            "github",
+            "stackoverflow",
+            "osu",
+            "deezer",
+            "bilibili",
+            "blogger",
+            "yelp",
+            "yandex",
+            "orcid"
+          ],
+          "description": "The site is asked for an account number of this kind, not for a username"
+        },
+        "unused": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Numbers that nobody has, to compare a hit with"
+        },
+        "leads_to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "A profile URL with {username}, and the pattern that finds the username in the page"
+        }
       }
     }
   }

@@ -7,9 +7,20 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from .domains import SOURCES, Prober, Subdomain, collect, dns_records, readme_mentions, relate, resolve_all
+from .domains import (
+    SOURCES,
+    NoSuchDomain,
+    Prober,
+    Subdomain,
+    collect,
+    dns_records,
+    readme_mentions,
+    relate,
+    resolve_all,
+)
 from .i18n import t
 from .net import first, random_headers
+from .open_records import LEAKS
 from .providers import NETWORK, REGISTRATION, ask, find_networks
 from .scan import Progress
 
@@ -35,8 +46,12 @@ async def scan_domain(domain: str, scope: list[str], options: DomainOptions, sta
     `known` are the subdomains of an earlier scan. With `recheck` they are probed again."""
     skip = options.skip
 
+    advance = [lambda: None]
+
     def report(source: str, outcome: int | str) -> None:
         state["counts"][source] = outcome
+        if source in SOURCES:
+            advance[0]()
         if isinstance(outcome, int):
             progress.note(f"  {source}: {outcome}")
         else:
@@ -52,13 +67,38 @@ async def scan_domain(domain: str, scope: list[str], options: DomainOptions, sta
                 else:
                     report(REGISTRATION.name, answer)
 
-        with progress.busy(t("Collecting from public records")):
-            (found, _), _, state["records"] = await asyncio.gather(
-                collect(client, domain, report, skip), registration(), dns_records(client, domain))
+        async def leaks() -> None:
+            if LEAKS.name not in skip:
+                answer = await ask(client, domain, LEAKS.query, 20)
+                if isinstance(answer, list):
+                    state["leaks"] = answer
+                else:
+                    report(LEAKS.name, answer)
+
+        async def records() -> dict:
+            try:
+                return await dns_records(client, domain)
+            except NoSuchDomain as exc:
+                progress.warn(str(exc))
+                return {}
+
+        # Somebody who names single hosts wants to know about those, not about all the others.
+        named = [s[1:] for s in scope if s.startswith("=")] if options.probe else []
+        if named and len(named) == len(scope):
+            skip = {*skip, *SOURCES}
+            known = {n: old for n, old in known.items() if n in named}
+        with progress.stage(t("Asking public sources"), len([n for n in SOURCES if n not in skip])) as advance[0]:
+            (found, _), _, state["records"], _ = await asyncio.gather(
+                collect(client, domain, report, skip), registration(), records(), leaks())
             names = {s.name for s in found}  # names that only an earlier run knew are kept
             found += [Subdomain(name=n, sources=old["sources"]) for n, old in known.items() if n not in names]
+            if skip >= set(SOURCES):
+                found = [s for s in found if s.name in named] if named else found
+                found += [Subdomain(name=n) for n in named if n not in {s.name for s in found}]
             state["subdomains"] = found
-            await resolve_all(client, domain, found)
+        with progress.stage(t("Looking up addresses"), len(found)) as resolved:
+            await resolve_all(client, domain, found, resolved)
+        with progress.busy(t("Looking up networks")):
             if NETWORK.name not in skip:
                 networks = await find_networks(client, [a for s in found for a in s.addresses[:1]])
                 for s in found:

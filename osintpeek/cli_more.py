@@ -22,26 +22,26 @@ def add_commands(commands, proxy) -> None:
     m = commands.add_parser("evidence", parents=[proxy],
                             help="keep the confirmed profiles of a saved scan as evidence, "
                             "with times and checksums")
-    m.add_argument("folder", type=Path)
+    m.add_argument("folder", type=Path, help="folder of a saved scan")
     m.add_argument("--check", action="store_true", help="check that nothing was changed since the capture")
     m.add_argument("--no-screenshots", action="store_true", help="only pages and pictures, without a browser")
     m.set_defaults(run=cmd_evidence)
     m = commands.add_parser("places", help="list the places that the profiles of a saved scan state")
-    m.add_argument("folder", type=Path)
+    m.add_argument("folder", type=Path, help="folder of a saved scan")
     m.set_defaults(run=cmd_places)
     m = commands.add_parser("document", parents=[proxy],
                             help="read author, software and dates from a PDF or Office document")
     m.add_argument("source", help="a file, or the web address of one")
     m.set_defaults(run=cmd_document)
     m = commands.add_parser("summary", help="let an AI model on this computer summarise a saved scan")
-    m.add_argument("folder", type=Path)
+    m.add_argument("folder", type=Path, help="folder of a saved scan")
     m.add_argument("--model", default="", help="without it, the installed models are listed")
     m.add_argument("--server", default="", help="address of the model on this computer "
                    "(default: Ollama, http://127.0.0.1:11434)")
     m.set_defaults(run=cmd_summary)
     m = commands.add_parser("breach", parents=[proxy],
                             help="in which known data leaks your own e-mail address appears")
-    m.add_argument("address")
+    m.add_argument("address", help="your own address")
     m.add_argument("--mine", action="store_true", help="confirm that the address is yours")
     m.set_defaults(run=cmd_breach)
     m = commands.add_parser("mcp", help="let AI programs on this computer use OsintPeek (Model Context Protocol)")
@@ -151,8 +151,9 @@ def cmd_summary(args) -> int:
     run, results = _results(args.folder)
     try:
         if not args.model:
+            models = list_models(args.server)  # or says that none answers
             _line(t("Installed models:"))
-            for name in list_models(args.server):
+            for name in models:
                 _line("  " + name)
             return 0
         names = [*filter(None, [run.get("full_name")]), *run.get("usernames", []), *run.get("emails", [])]

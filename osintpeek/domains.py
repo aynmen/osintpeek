@@ -20,6 +20,7 @@ from html import unescape
 import httpx
 
 from .fingerprint import favicon_hash, icon_path, panel, technologies
+from .i18n import t
 from .models import Response
 from .names import separator_variants
 from .net import HostGate, parse_retry_after
@@ -97,8 +98,9 @@ def clean_domain(text: str) -> str | None:
 
 
 def in_scope(host: str, scope: list[str]) -> bool:
+    """A name covers what is below it, "=name" only itself."""
     host = host.lower().rstrip(".")
-    return any(host == s or host.endswith("." + s) for s in scope)
+    return any(host == s.removeprefix("=") or not s.startswith("=") and host.endswith("." + s) for s in scope)
 
 
 # Passive collection
@@ -220,13 +222,22 @@ async def dns_query(client: httpx.AsyncClient, name: str, kind: str) -> tuple[in
     return data["Status"], data.get("Answer", [])
 
 
+class NoSuchDomain(ValueError):
+    pass
+
+
 async def dns_records(client: httpx.AsyncClient, domain: str) -> dict[str, list[str]]:
     """The domain's own records: who handles its mail, names and verification.
-    A kind that could not be looked up is left out, unlike one that is empty."""
+    A kind that could not be looked up is left out, unlike one that is empty.
+    Raises NoSuchDomain if the name itself does not exist."""
+    missing = set()
+
     async def one(kind: str, name: str, number: int) -> list[str] | None:
         for pause in (1, 0):
             try:
-                _, answers = await dns_query(client, name, kind)
+                status, answers = await dns_query(client, name, kind)
+                if status == 3 and name == domain:
+                    missing.add(kind)
                 # Long TXT records arrive as several quoted pieces.
                 return [re.sub(r'"\s*"', "", a["data"]).replace('"', "").rstrip(".")
                         for a in answers if a["type"] == number]
@@ -238,6 +249,8 @@ async def dns_records(client: httpx.AsyncClient, domain: str) -> dict[str, list[
     wanted = {"MX": ("MX", domain, 15), "NS": ("NS", domain, 2), "SOA": ("SOA", domain, 6),
               "CAA": ("CAA", domain, 257), "TXT": ("TXT", domain, 16), "DMARC": ("TXT", "_dmarc." + domain, 16)}
     answers = await asyncio.gather(*(one(*w) for w in wanted.values()))
+    if missing and not any(answers):
+        raise NoSuchDomain(t("The domain {name} does not exist", name=domain))
     out = {k: sorted(a) for k, a in zip(wanted, answers, strict=True) if a is not None}
     if "TXT" in out:
         out["SPF"] = [r for r in out["TXT"] if r.lower().startswith("v=spf1")]
@@ -278,10 +291,17 @@ async def _resolve_twice(client: httpx.AsyncClient, name: str):
         return await _resolve(client, name)
 
 
-async def resolve_all(client: httpx.AsyncClient, domain: str, subdomains: list[Subdomain]) -> None:
+async def resolve_all(client: httpx.AsyncClient, domain: str, subdomains: list[Subdomain],
+                      on_done=lambda: None) -> None:
     slots = asyncio.Semaphore(20)
 
     async def one(s: Subdomain) -> None:
+        try:
+            await look_up(s)
+        finally:
+            on_done()
+
+    async def look_up(s: Subdomain) -> None:
         async with slots:
             try:
                 s.addresses, s.cname, s.dangling = await _resolve_twice(client, s.name)
@@ -299,6 +319,20 @@ async def resolve_all(client: httpx.AsyncClient, domain: str, subdomains: list[S
     for s in subdomains:
         s.wildcard = bool(made_up.addresses) and s.name != domain and (
             set(s.addresses) <= set(made_up.addresses) and s.addresses != [])
+
+
+WILDCARD = ("This domain answers for every name, also for made-up ones (wildcard DNS). These names prove "
+            "nothing by themselves: {n}")
+
+
+def shown_state(s: Subdomain) -> str:
+    """A name that only the wildcard record answers was not found anywhere: any other would do as well."""
+    return "wildcard DNS" if s.wildcard and s.state == "not probed" else s.state
+
+
+def best_first(subdomains: list[Subdomain]) -> list[Subdomain]:
+    last = {"wildcard DNS": 1, "dns error": 2, "not resolved": 3}
+    return sorted(subdomains, key=lambda s: last.get(shown_state(s), 0))
 
 
 def _check_takeover(s: Subdomain, body: str) -> None:

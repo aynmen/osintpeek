@@ -260,7 +260,7 @@ def test_probe_results_survive_a_passive_rescan(monkeypatch):
     async def collect(client, domain, report, skip):
         return [Subdomain("a.example.com")], {}
 
-    async def resolve_all(client, domain, subs):
+    async def resolve_all(client, domain, subs, on_done):
         for s in subs:
             s.addresses, s.state = ["1.1.1.1"], "not probed"
     monkeypatch.setattr(domain_scan, "collect", collect)

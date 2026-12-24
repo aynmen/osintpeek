@@ -100,7 +100,10 @@ def summarise(facts: str, model: str, server: str = "", transport=None) -> str:
         if reply.status_code == 404:
             raise ValueError(t("The model {name} is not installed", name=model))
         reply.raise_for_status()
-        text = reply.json()["choices"][0]["message"]["content"]
+        try:
+            text = reply.json()["choices"][0]["message"]["content"]
+        except ValueError as exc:  # another kind of server
+            raise TypeError("not JSON") from exc
     except httpx.TimeoutException as exc:
         raise ValueError(t("The model took too long. Try a smaller one.")) from exc
     except (httpx.HTTPError, KeyError, IndexError, TypeError) as exc:

@@ -125,15 +125,16 @@ def _people_document(results: list[Result], meta: dict) -> str:
            t("A matching username does not prove that accounts belong to the same person."), ""]
     for group in meta.get("identities") or []:
         out += [f"## {t('Same owner')} ({t(group['level'])}, {group['score']}/100)", ""]
-        out += [f"- {md_link(a['site'] + ': ' + a['username'], a['url'])} ({t(a['level'])}, {a['score']})"
+        out += [f"- {md_link(site_label(a['site']) + ': ' + a['username'], a['url'])} "
+                f"({t(a['level'])}, {a['score']})"
                 for a in group["accounts"]]
-        out += [f"- **{t(name)}**: {md(v['value'])} ({md(', '.join(v['sites']))})"
+        out += [f"- **{t(name)}**: {md(v['value'])} ({md(site_label(', '.join(v['sites'])))})"
                 for name, values in group["facts"].items() for v in values]
         out.append("")
     dates = overview(results)["timeline"]
     if dates:
         out += [f"## {t('Timeline')}", ""]
-        out += [*(f"- {d['date']}: {t(d['event'])}, {md(d['site'])}" for d in dates), ""]
+        out += [*(f"- {d['date']}: {t(d['event'])}, {md(site_label(d['site']))}" for d in dates), ""]
     found = [r for r in results if r.confidence]
     out += [f"## {t('Accounts')} ({len(found)})", ""]
     out += _md_table(["Result", "Score", "Site", "Username", "Details"], [
@@ -224,11 +225,11 @@ def _people_page(results, meta, header, rows) -> str:
             for o in meta["owners"]])))
     for group in meta.get("identities") or []:
         accounts = _items([
-            _link(a["url"], f'{a["site"]}: {a["username"]}')
+            _link(a["url"], f'{site_label(a["site"])}: {a["username"]}')
             + f' <span class="tag {a["level"]}">{escape(t(a["level"]))} {a["score"]}</span>'
             for a in group["accounts"]])
         facts = _items([f"<b>{escape(t(name))}</b>: {escape(v['value'])} "
-                        f'<span class="meta">({escape(", ".join(v["sites"]))})</span>'
+                        f'<span class="meta">({escape(site_label(", ".join(v["sites"])))})</span>'
                         for name, values in group["facts"].items() for v in values])
         why = _items([escape(evidence_text(e)) for e in group["evidence"][:40]])
         cards.append(_card(
@@ -244,6 +245,18 @@ def _people_page(results, meta, header, rows) -> str:
             f"<p><b>{escape(p['source'])}</b> ({escape(p['username'])}, {len(p['items'])}): "
             + (" · ".join(_link(i["url"], i["name"]) for i in p["items"][:40]) or escape(t(p["error"])))
             + "</p>" for p in meta["packages"])))
+    if meta.get("recent_posts"):
+        cards.append(_card(t("Recent public posts"), "".join(
+            f"<p>{_link(f['url'], site_label(f['site']) + ': ' + f['username'])}</p>" + _items([
+                f"<b>{escape(p['date'])}</b> {_link(p['url'], p['text'])}" for p in f["posts"]])
+            for f in meta["recent_posts"])))
+    if any(f["items"] for f in meta.get("companies") or []):
+        cards.append(_card(t("Companies under this name"), "<p>" + escape(
+            t("Somebody else may have the same name, so check each entry.")) + "</p>" + _items([
+                _link(i["url"], i["company"]) + escape(" — " + ", ".join(filter(None, [
+                    i["person"], i["role"], i["place"], t("former") if i["current"] is False else ""])))
+                + f' <span class="meta">({escape(f["source"])})</span>'
+                for f in meta["companies"] for i in f["items"]])))
     if meta.get("manual_links"):
         cards.append(_card(t("Open these by hand (they need a browser or a login)"),
                            " · ".join(_link(u, n) for n, u in meta["manual_links"].items())))
@@ -265,7 +278,7 @@ def _people_page(results, meta, header, rows) -> str:
         if m.get("archive"):
             detail.append(_link(m["archive"], f"[{t('archived copy')}]"))
         if r.found_via:
-            detail.append(f"<br><i>{escape(t('via'))} {escape(r.found_via)}</i>")
+            detail.append(f"<br><i>{escape(t('via'))} {escape(site_label(r.found_via))}</i>")
         detail += ["→ " + _link(x["url"], f"{x['site']}: {x['username']}") for x in r.links]
         body.append((label_of(r), r.score, [
             escape(r.username), _link(r.url, site_label(r.site)), escape(t(r.category)),
@@ -294,6 +307,10 @@ def _domain_page(subdomains, meta, header, rows) -> str:
             f'<b>{escape(k)}</b>: <span dir="ltr">{escape(v)}</span>'
             for k, values in meta["records"].items() for v in values]
             + [f"⚠ {escape(t(a))}" for a in meta.get("advice", [])])))
+    if meta.get("leaks"):
+        cards.append(_card(t("Known leaks of this site"), _items([
+            f"<b>{escape(x['date'])}</b> " + _link(x["url"], x["name"])
+            + f" — {x['accounts']:,}: {escape(', '.join(x['data']))}" for x in meta["leaks"]])))
     if meta.get("changes"):
         cards.append(_changes_card(meta["changes"]))
     panels = [s for s in subdomains if s.panel]

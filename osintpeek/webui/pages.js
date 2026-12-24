@@ -8,7 +8,7 @@ const edgeName = k => ({owns: T("owns"), used_on: T("used on"), mentions: T("men
 const plain = n => n.type === 'person' ? n.label.replace(/ #\d+$/, '') : n.type === 'account' ? n.label.slice(n.label.lastIndexOf(': ') + 2) : n.label;
 function transforms(n) {
   const list = [];
-  if (n.type === 'username' || n.type === 'account') list.push(['username', T("Find accounts with this username"), () => show('username', {usernames: plain(n)}, true)]);
+  if (n.type === 'username' || n.type === 'account' && !n.label.includes(' (number): ')) list.push(['username', T("Find accounts with this username"), () => show('username', {usernames: plain(n)}, true)]);
   if (n.type === 'username' || n.type === 'email') list.push(['chain', T("Follow the trail from here"), () => show('chain', {usernames: plain(n)}, true)]);
   if (n.type === 'person' && plain(n) !== '?') list.push(['person', T("Search for this name"), () => show('name', {name: plain(n)}, true)]);
   if (n.type === 'email') list.push(['email', T("Search for this address"), () => checkMail(plain(n))]);
@@ -23,7 +23,7 @@ function transforms(n) {
 // Pages: one per feature
 const TEXT = (name, label, more = {}) => ({kind: 'text', name, label, ...more});
 const CHECK = (name, label, more = {}) => ({kind: 'check', name, label, ...more});
-const DEPTH = () => [['quick', T("Quick"), T("Quick: well-known sites, 1 to 2 minutes")], ['normal', T("Normal"), T("Normal: thousands of sites, about 6 minutes")], ['full', T("Full"), T("Full: every small forum, much longer")]];
+const DEPTH = () => [['quick', T("Quick"), T("Quick: well-known sites, 1 to 2 minutes")], ['normal', T("Normal"), T("Normal: thousands of sites, about 6 minutes")], ['full', T("Full"), T("Full: every small forum, much longer")], ['widest', T("Widest"), T("Widest: also the smallest servers and wikis, the slowest of all")]];
 const depth = () => ({kind: 'seg', name: 'depth', label: T("How widely to search"), options: DEPTH()});
 function segments(options, value, choose) {
   return h('div', {class: 'seg'}, options.map(([k, l, tip]) => h('button', {type: 'button', title: tip, 'data-value': k, 'aria-pressed': k === value, onclick: () => choose(k)}, l)));
@@ -31,18 +31,24 @@ function segments(options, value, choose) {
 const filters = () => [{kind: 'select', name: 'category', label: T("Only this kind of site"), options: [['', T("all")], ...S.categories.map(c => [c, T(c)])]}, TEXT('country', T("Only sites of these countries"), {ltr: true, hint: 'fr,de,sa / !ru'}), TEXT('keywords', T("Mark pages that contain these words"), {hint: T("Separate several with commas.")})];
 const SMART = () => CHECK('smart', T("Also try likely variations: separators, digits, other spellings, Arabic and Latin script (slower)"));
 const YEAR = () => TEXT('year', T("A year that may stand in the username, for the variations"), {ltr: true, hint: '1990'});
+const blocked = () => [CHECK('browser', T("Recheck blocked sites with a browser (slower)"), {needs: 'browser'}), CHECK('by_hand', T("Show me the pages that ask for a check, so that I can complete it"))];
+const hidden = () => [CHECK('tor', T("Also ask .onion sites (Tor must be running)")), CHECK('i2p', T("Also ask .i2p sites (I2P must be running)"))];
+const NUMBERS = [['steam', 'Steam'], ['vk', 'VK'], ['ok', 'OK.ru'], ['github', 'GitHub'], ['stackoverflow', 'Stack Overflow'], ['osu', 'osu!'], ['deezer', 'Deezer'], ['bilibili', 'Bilibili'], ['blogger', 'Blogger'], ['yelp', 'Yelp'], ['yandex', 'Yandex Reviews'], ['orcid', 'ORCID']];
 const extras = () => [CHECK('archive', T("Look up how old the profiles are (Internet Archive)")), CHECK('screenshots', T("Take screenshots of confirmed profiles"), {needs: 'browser'})];
 const PAGES = () => [
   [T("People"), [
     {id: 'username', icon: 'username', name: T("Username"), help: T("Finds the accounts that use a username."), button: T("Search"),
       fields: [TEXT('usernames', T("Username"), {hint: T("Separate several with spaces."), ltr: true}), SMART(), depth()],
-      more: [YEAR(), CHECK('variants', T("Also try john_doe, john.doe, johndoe")), CHECK('deep', T("Also search other usernames that two profiles link to")), CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), CHECK('browser', T("Recheck blocked sites with a browser (slower)"), {needs: 'browser'}), CHECK('strict', T("Only confirmed accounts")), CHECK('no_branch', T("Do not follow links on profiles")), ...extras(), ...filters(), TEXT('only', T("Only these sites"), {ltr: true}), TEXT('exclude', T("Skip these sites"), {ltr: true})]},
+      more: [YEAR(), CHECK('variants', T("Also try john_doe, john.doe, johndoe")), CHECK('deep', T("Also search other usernames that two profiles link to")), CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), ...blocked(), CHECK('strict', T("Only confirmed accounts")), CHECK('no_branch', T("Do not follow links on profiles")), ...extras(), ...hidden(), ...filters(), TEXT('only', T("Only these sites"), {ltr: true}), TEXT('exclude', T("Skip these sites"), {ltr: true})]},
+    {id: 'number', icon: 'number', name: T("Account number"), help: T("Finds the account behind a number such as a Steam ID, and the username that belongs to it. Numbers stay the same when somebody changes the name."), button: T("Search"),
+      fields: [{kind: 'select', name: 'id_type', label: T("The number belongs to"), options: [['', T("Choose")], ...NUMBERS]}, TEXT('usernames', T("Account number"), {hint: T("Separate several with spaces."), ltr: true})],
+      more: [...blocked(), ...extras()]},
     {id: 'list', icon: 'list', name: T("List of usernames"), help: T("Searches for every username of a list and shows the result of each one."), button: T("Search for all"),
       fields: [{kind: 'lines', name: 'usernames', label: T("Usernames, one per line")}, depth()],
-      more: [CHECK('strict', T("Only confirmed accounts")), CHECK('variants', T("Also try john_doe, john.doe, johndoe")), CHECK('no_branch', T("Do not follow links on profiles")), CHECK('browser', T("Recheck blocked sites with a browser (slower)"), {needs: 'browser'}), CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), TEXT('only', T("Only these sites"), {ltr: true}), ...filters()]},
+      more: [CHECK('strict', T("Only confirmed accounts")), CHECK('variants', T("Also try john_doe, john.doe, johndoe")), CHECK('no_branch', T("Do not follow links on profiles")), ...blocked(), CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), TEXT('only', T("Only these sites"), {ltr: true}), ...filters()]},
     {id: 'name', icon: 'person', name: T("Full name"), help: T("Finds profiles that show the whole name, in the language in which you write it. Many people share a name, so check every result."), button: T("Search"),
       fields: [TEXT('name', T("Full name")), CHECK('name_only', T("Do not guess usernames from the name")), SMART(), depth()],
-      more: [YEAR(), CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), CHECK('browser', T("Recheck blocked sites with a browser (slower)"), {needs: 'browser'}), CHECK('strict', T("Only confirmed accounts")), ...extras(), ...filters()]},
+      more: [YEAR(), CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), ...blocked(), CHECK('strict', T("Only confirmed accounts")), ...extras(), ...filters()]},
     {id: 'chain', icon: 'chain', name: T("Follow the trail"), help: T("Starts with an e-mail address or a username and follows the addresses and accounts that the profiles state. Every step is shown with its reason."), button: T("Search"),
       fields: [TEXT('usernames', T("E-mail address or username"), {ltr: true, hint: T("Separate several with spaces.")}), {kind: 'select', name: 'steps', label: T("How many steps"), options: [['2', T("2 steps")], ['1', T("1 step: the closest only")], ['3', T("3 steps: more, but less certain")]]}, depth()], more: [CHECK('compare_photos', T("Link accounts that use the same picture"), {needs: 'pictures'}), ...extras(), ...filters(), TEXT('only', T("Only these sites"), {ltr: true})]},
     {id: 'person', icon: 'bell', name: T("Watch a person"), help: T("Repeats a username search and reports new and deleted accounts, new names, links and pictures, also as a desktop notification. It runs while this program is open, and its results are saved."), button: T("Start watching"),
@@ -181,7 +187,7 @@ function form(box, page, start) {
       follow(job.id); mode('results'); if (document.body.dataset.tab !== 'graph') tab('cards'); await poll();
     } finally { button.disabled = false; }
   });
-  const el = h('form', {onsubmit: e => { e.preventDefault(); run(); }}, h('p', {class: 'muted'}, page.help), page.fields.map(f => field(f, values)),
+  const el = h('form', {noValidate: true, onsubmit: e => { e.preventDefault(); run(); }}, h('p', {class: 'muted'}, page.help), page.fields.map(f => field(f, values)),
     page.more && h('details', {class: 'more', open: page.more.some(f => values[f.name])}, h('summary', {}, T("More options")), page.more.map(f => field(f, values))),
     h('button', {class: 'primary go', type: 'submit'}, page.button));
   box.append(el);
@@ -348,7 +354,7 @@ async function photosPage(box) {
       next();
     }
   };
-  const caption = a => [h('b', {class: 'cut'}, a.site.replace(' (name search)', '')), h('div', {class: 'cut', dir: 'auto'}, a.username), h('div', {class: 'muted'}, a.status)];
+  const caption = a => [h('b', {class: 'cut'}, a.site), h('div', {class: 'cut', dir: 'auto'}, a.username), h('div', {class: 'muted'}, a.status)];
   const view = async () => {
     const job = values.job, mine = turn, list = await api('previews', undefined, {job}), files = await api('pictures', undefined, {job});
     if (mine !== turn || !box.isConnected) return;
@@ -362,14 +368,71 @@ async function photosPage(box) {
     tell(); for (let i = 0; i < 4; i++) next();
   };
   const pick = field({kind: 'select', name: 'job', label: T("Scan"), options: people.map(j => [j.id, j.title])}, values);
-  pick.addEventListener('change', act(async () => { turn++; cards.clear(); queue.length = 0; out.replaceChildren(); await view(); }));
-  box.append(pick, note, out, save, rest, screens);
+  pick.addEventListener('change', act(async () => { turn++; cards.clear(); queue.length = 0; out.replaceChildren(); copies.draw(); await view(); }));
+  const copies = copiesPart(box, () => values.job); box.append(pick, note, out, save, rest, screens, copies);
   photosPage.update = act(async id => { if (!box.isConnected) return; if (+id > +values.newest && jobs.some(j => j.id === id && j.people)) show('photos'); else if (id === values.job) await view(); });
   await view();
 }
+// Other places with the same picture. Only for confirmed accounts, and only after a click.
+const hunts = new Map(); // of a scan: its pictures with their copies, kept while the program is open
+const HUNT_LIMIT = 40;
+function copiesPart(box, jobOf) {
+  const line = h('p', {class: 'muted', role: 'status'}), list = h('div', {class: 'copies'}), part = h('section', {class: 'hunt'});
+  const start = h('button', {class: 'primary', onclick: act(() => hunt(jobOf()))}, icon('search'), T("Search for these pictures")), stop = h('button', {onclick: () => { const x = hunts.get(jobOf()); if (x) x.stop = true; stop.disabled = true; }}, T("Stop"));
+  part.append(h('h3', {}, T("Where else do these pictures appear?")), h('p', {class: 'muted small'}, T("Searches for the profile pictures and the latest public pictures of confirmed accounts. The pictures are sent to Yandex. Only copies of the same picture are listed, not other photos of a person. Somebody else may use the picture too.")), h('div', {class: 'row'}, start, stop), line, list);
+  const draw = () => {
+    const x = hunts.get(jobOf()); start.hidden = Boolean(x?.running); stop.hidden = !x?.running; if (!x?.running) stop.disabled = false;
+    line.textContent = x ? x.text : ''; if (!x) { list.replaceChildren(); return; }
+    const found = x.pictures.filter(p => p.copies?.length), empty = x.pictures.filter(p => p.copies && !p.copies.length).length, failed = x.pictures.filter(p => p.failed).length;
+    list.replaceChildren(...found.map(copyCard), empty ? h('p', {class: 'muted small'}, T("Pictures without a copy elsewhere: {n}", {n: empty})) : '', failed ? h('p', {class: 'muted small'}, T("Pictures that could not be searched: {n}", {n: failed})) : '');
+  };
+  part.draw = () => { if (box.isConnected) draw(); };
+  hunt.draw = part.draw; draw(); return part;
+}
+hunt.draw = () => {}; // until the page is open
+function copyCard(p) {
+  const item = c => h('div', {class: 'item'}, h('div', {}, web(c.url, c.title || c.site), ' ', h('span', {class: 'muted small'}, h('bdi', {}, c.site))),
+    c.account && h('div', {class: 'row'}, h('span', {class: `tag ${c.account.known ? 'confirmed' : c.account.level || 'review'}`}, T("Account")), h('bdi', {dir: 'ltr'}, `${c.account.site}: ${c.account.username}`), c.account.known ? h('span', {class: 'muted small'}, T("already in this search")) : h('button', {onclick: () => { $('#dialog').close(); show('username', {usernames: c.account.username}, true); }}, T("Find accounts with this username"))));
+  const few = p.copies.slice(0, 5), more = p.copies.slice(5);
+  return h('div', {class: 'copy'}, h('img', {src: `/preview/copies/${p.key}`, alt: p.name}), h('div', {class: 'grow'}, h('div', {}, web(p.page, p.name), ' ', h('span', {class: 'muted small'}, p.post ? T("from a post") : T("profile picture"))), h('b', {}, T("Pages with this picture: {n}", {n: p.copies.length})), ...few.map(item), more.length ? h('details', {}, h('summary', {}, T("more: {n}", {n: more.length})), more.map(item)) : ''));
+}
+async function hunt(job) {
+  if (!job || hunts.get(job)?.running) return;
+  const x = {pictures: [], running: true, stop: false, text: T("Collecting the pictures…")}, tell = text => { x.text = text; hunt.draw(); };
+  hunts.set(job, x); hunt.draw();
+  try {
+    const {accounts} = await api('account_pictures', {job, list: true});
+    if (!accounts.length) { x.running = false; return tell(T("This search has no confirmed account with a picture.")); }
+    const steps = [...accounts.map(a => [a, false]), ...accounts.filter(a => a.posts).map(a => [a, true])]; let at = 0;
+    for (const [a, posts] of steps) { // the profile pictures of all first
+      if (x.stop || x.pictures.length >= HUNT_LIMIT) break;
+      tell(`${T("Collecting the pictures…")} ${++at}/${steps.length} · ${a.name}`);
+      try { const r = await api('account_pictures', {job, key: a.key, posts}); x.pictures.push(...r.pictures.map(p => ({...p, name: a.name, post: posts}))); } catch (e) { if (e.message === 'offline') throw e; x.problem = e.message; }
+    }
+    x.pictures.length = Math.min(x.pictures.length, HUNT_LIMIT); let done = 0;
+    const queue = [...x.pictures]; let refused = '';
+    const work = async () => { for (let p; !x.stop && !refused && (p = queue.shift());) {
+      tell(T("Searching for picture {n} of {m}", {n: ++done, m: x.pictures.length}));
+      try { const r = await api('picture_copies', {job, key: p.key}); if (r.refused) { refused = r.refused; break; } p.copies = r.copies; hunt.draw(); } catch (e) { if (e.message === 'offline') throw e; p.failed = e.message; x.problem = e.message; }
+    } };
+    await Promise.all([work(), work()]); // two at a time: quick enough, and no burden for the engine
+    const searched = x.pictures.filter(p => p.copies).length, hits = x.pictures.reduce((n, p) => n + (p.copies?.length || 0), 0), fresh = new Set(x.pictures.flatMap(p => p.copies || []).filter(c => c.account && !c.account.known).map(c => `${c.account.site} ${c.account.username}`.toLowerCase())).size;
+    x.running = false;
+    tell(!searched ? refused ? refused : x.stop ? T("Stopped.") : x.problem || T("No pictures were found for these accounts.") : [x.stop ? T("Stopped.") : '', T("Pictures searched: {n}. Pages with a copy: {m}. New accounts: {k}", {n: searched, m: hits, k: fresh}), refused].filter(Boolean).join(' '));
+  } catch (e) { x.running = false; tell(e.message === 'offline' ? '' : e.message); throw e; }
+}
 function enlarge(a, url, name) {
   const d = $('#dialog'); d.onclose = null;
-  d.replaceChildren(h('h2', {dir: 'auto'}, `${a.site}: ${a.username}`), h('img', {class: 'large', src: url, alt: ''}), h('p', {}, web(a.url)), h('div', {class: 'row'},
+  const job = name.split('/')[0], line = h('p', {class: 'muted small', role: 'status'}, a.search ? T("The search sends this picture to Yandex.") : ''), found = h('div', {class: 'some copies'});
+  const search = a.search && h('button', {class: 'primary', onclick: act(async () => { // this picture only
+    search.disabled = true; found.replaceChildren(); line.textContent = T("Searching for picture {n} of {m}", {n: 1, m: 1});
+    try {
+      const [p] = (await api('account_pictures', {job, key: a.key, one: true})).pictures, r = await api('picture_copies', {job, key: p.key});
+      line.textContent = r.refused || (r.copies.length ? '' : T("No copy of this picture was found elsewhere."));
+      if (r.copies?.length) found.replaceChildren(copyCard({...p, name: `${a.site}: ${a.username}`, copies: r.copies}));
+    } catch (e) { line.textContent = e.message === 'offline' ? '' : e.message; if (!e.known) throw e; } finally { search.disabled = false; }
+  })}, icon('search'), T("Search for this picture"));
+  d.replaceChildren(h('h2', {dir: 'auto'}, `${a.site}: ${a.username}`), h('img', {class: 'large', src: url, alt: ''}), h('p', {}, web(a.url)), line, found, h('div', {class: 'row'}, search || '',
     h('button', {class: 'primary', onclick: act(async () => { const blob = await (await fetch(`/preview/${name}`)).blob(); await download(`${a.site}_${a.username}`.replace(/[^\p{L}\p{N}.-]+/gu, '_') + '.' + blob.type.split('/')[1].replace('jpeg', 'jpg'), blob); })}, T("Download this picture")),
     h('button', {onclick: () => d.close()}, T("Close"))));
   d.showModal();
@@ -426,7 +489,7 @@ function drawMap() {
   const box = $('#mapview'); if (box.hidden) return;
   if (!places) {
     places = new PlaceMap(box, i => { if (current !== 'map') show('map'); else drawMapList($('#panel')); if (i !== null) $('#panel .item.on')?.scrollIntoView({block: 'nearest'}); },
-      a => faceUrl(table, `account:${a.site}: ${a.username}`.toLowerCase()).catch(() => ''));
+      a => faceUrl(table, a.id).catch(() => ''));
     box.append(h('div', {class: 'maptools'}, [['plus', T("Zoom in"), () => places.zoom(1.5)], ['minus', T("Zoom out"), () => places.zoom(0.67)], ['fit', T("Show everything"), () => places.fit()]].map(([i, l, f]) => h('button', {title: l, 'aria-label': l, onclick: f}, icon(i)))), h('p', {class: 'mapnote', hidden: true}));
   }
   const list = scans[table]?.map?.places || [], mark = S.language + table + JSON.stringify(list), note = box.querySelector('.mapnote');
@@ -512,7 +575,7 @@ async function comparePage(box) {
   box.append(h('p', {class: 'muted'}, T("Shows what changed between two saved scans of the same target.")),
     field({kind: 'saved', name: 'old', label: T("Older scan")}, values), field({kind: 'saved', name: 'new', label: T("Newer scan")}, values),
     h('button', {class: 'primary go', onclick: act(async () => {
-      const r = await api('diff', values);
+      out.replaceChildren(); const r = await api('diff', values);
       out.replaceChildren(h('h3', {}, T("Changes") + ': ' + r.changes.length), changeList(r.changes), r.unknown ? h('p', {class: 'muted'}, T("Could not be compared (blocked in one of the scans): {n}", {n: r.unknown})) : '');
     })}, T("Compare")), out);
 }
@@ -544,7 +607,7 @@ async function sitesPage(box) {
   const view = async q => {
     const mine = ++turn, r = await api('sites', undefined, {q});
     if (mine !== turn) return;
-    info.textContent = T("Quick: {quick} sites. Normal: {normal}. Full: {full}.", r.depths);
+    info.textContent = T("Quick: {quick} sites. Normal: {normal}. Full: {full}. Widest: {widest}.", r.depths);
     out.replaceChildren(h('p', {class: 'small muted'}, T("Matches: {n}", {n: r.count})), ...r.sites.slice(0, 80).map(s => h('div', {class: 'item'}, h('b', {}, s.name), ' ', h('span', {class: 'tag'}, s.category), ' ', h('span', {class: 'muted small'}, s.countries.join(' ')), h('div', {class: 'muted small any', dir: 'ltr'}, s.url), h('button', {class: 'link small', onclick: act(async e => { const at = e.target, name = await prompt(T("Also look up this username (optional)"), '', false, T("Test")); if (name === null) return; at.disabled = true; at.textContent = T("Testing"); try { at.replaceWith(explained(await api('explain', {site: s.name, username: name}))); } catch (x) { at.disabled = false; at.textContent = T("Test this site"); throw x; } })}, T("Test this site")))));
   };
   const explained = r => h('div', {class: 'small'}, h('p', {class: r.good ? 'good' : 'bad'}, r.advice), r.tests.map(x => h('div', {}, h('b', {dir: 'auto'}, x.username), ' ', h('span', {class: 'tag ' + x.code}, x.status), h('div', {class: 'muted'}, x.why))), pairs(r.rule));
@@ -568,7 +631,7 @@ function sourcesPage(box) {
 }
 function networkPage(box) {
   const values = {concurrency: S.speed.concurrency, rate: S.speed.rate};
-  box.append(h('form', {onsubmit: act(async e => {
+  box.append(h('form', {noValidate: true, onsubmit: act(async e => {
     e.preventDefault(); const r = await api('network', values); S.proxies = r.proxies; S.speed = {concurrency: values.concurrency, rate: values.rate}; toast(T("Settings applied")); show('network');
   })}, h('p', {class: 'muted'}, T("Applies until the program is closed. High values lead to more blocked sites.")),
     field({kind: 'number', name: 'concurrency', label: T("Requests at once"), min: 1, max: 200}, values), field({kind: 'number', name: 'rate', label: T("Requests per second to one site"), min: 1, max: 20}, values),

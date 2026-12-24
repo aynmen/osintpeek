@@ -434,8 +434,9 @@ def test_a_lost_connection_does_not_empty_the_list(monkeypatch, capsys):
         raise httpx.ConnectError("[Errno -2] Name or service not known")
 
     sites = [Site(name=f"S{i}", url=f"https://s{i}.com/{{username}}", known=["jane"]) for i in range(12)]
+    before = broken_names()
     assert check_sites(monkeypatch, sites, offline) == 1
-    assert broken_names() == set()
+    assert broken_names() == before and not before & {s.name for s in sites}
 
 
 def test_sites_that_work_again_come_back(monkeypatch, capsys):

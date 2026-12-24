@@ -1,14 +1,27 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "osintpeek"
-version = "0.17.0"
+version = "0.21.0"
 description = "OsintPeek finds the public accounts of a username, with layered false-positive filtering"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "aynmen" }]
+keywords = ["osint", "username", "reconnaissance", "investigation", "social-media", "privacy"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Information Technology",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
 dependencies = [
     "httpx[http2,socks]>=0.27,<1",
     "rich>=13,<16",
@@ -23,6 +36,11 @@ browser = ["playwright>=1.49,<2"]
 photos = ["Pillow>=10,<14"]
 app = ["PySide6>=6.6,<7"]
 dev = ["pytest>=8,<10", "ruff>=0.8", "Pillow>=10,<14"]
+
+[project.urls]
+Homepage = "https://github.com/aynmen/osintpeek"
+Issues = "https://github.com/aynmen/osintpeek/issues"
+Releases = "https://github.com/aynmen/osintpeek/releases"
 
 [project.scripts]
 osintpeek = "osintpeek.cli:main"

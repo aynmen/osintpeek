@@ -22,7 +22,7 @@ from h2.exceptions import H2Error
 
 from .i18n import t
 from .models import Response
-from .sites import Site
+from .sites import Site, network_of
 
 log = logging.getLogger("osintpeek")
 
@@ -30,6 +30,7 @@ RETRY_STATUS = {429, 502, 503, 504}
 _LONE_SURROGATE = re.compile(r"(?<!\\)\\u(?:d[89ab][0-9a-f]{2}(?!\\ud[c-f][0-9a-f]{2})"
                              r"|(?<!\\ud[89ab][0-9a-f]{2}\\u)d[c-f][0-9a-f]{2})", re.I)
 MAX_BODY = 2_000_000
+GATEWAY_TIMEOUT = 60       # seconds; Tor and I2P are slow
 MAX_SESSIONS = 200         # open at once; idle ones are closed first
 REQUESTS_PER_SESSION = 100  # then a site gets a new connection and an empty cookie jar
 _ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
@@ -75,6 +76,30 @@ def _causes(exc: BaseException | None):
             seen.add(id(exc))
             yield exc
             todo += [exc.__cause__, exc.__context__, *getattr(exc, "exceptions", ())]
+
+
+def find_gateway(network: str, address: str = "") -> str:
+    """The proxy that leads into Tor or I2P. "" if it does not run.
+
+    The Tor service and the Tor Browser use different ports."""
+    usual = {"tor": ["socks5://127.0.0.1:9050", "socks5://127.0.0.1:9150"], "i2p": ["http://127.0.0.1:4444"]}
+    if address and "://" not in address and network == "tor":
+        address = "socks5://" + address  # Tor speaks nothing else at its usual port
+    for proxy in [check_proxy(address)] if address else usual[network]:
+        parts = urlsplit(proxy)
+        port = parts.port or (1080 if parts.scheme.startswith("socks") else 80)
+        try:
+            socket.create_connection((parts.hostname, port), timeout=5).close()
+            return proxy
+        except OSError:
+            continue
+    return ""
+
+
+async def _stay_out(request: httpx.Request) -> None:
+    """The name of a hidden service must never reach the ordinary DNS, not even through a redirect."""
+    if network := network_of(request.url.host):
+        raise httpx.UnsupportedProtocol(f"needs_{network}")
 
 
 def describe(exc: BaseException, proxy: str | None = None) -> str:
@@ -127,9 +152,22 @@ def check_proxy(url: str) -> str:
         _ = parts.port  # raises for "host:abc"
     except ValueError as exc:
         raise ProxyError(t("unsupported proxy: {proxy}", proxy=redact(url))) from exc
-    if parts.scheme not in ("http", "https", "socks5", "socks5h") or not parts.hostname:
+    host = parts.hostname or ""
+    plain = parts.port or "." in host or ":" in host or host == "localhost"  # any word is a valid host name
+    if parts.scheme not in ("http", "https", "socks5", "socks5h") or not plain or re.search(r"\s", url):
         raise ProxyError(t("unsupported proxy: {proxy}", proxy=redact(url)))
     return url
+
+
+def proxy_answers(url: str, timeout: float = 6) -> bool:
+    """Whether anything listens at the address. What it can do shows only with a request."""
+    parts = urlsplit(url)
+    port = parts.port or {"http": 80, "https": 443}.get(parts.scheme, 1080)
+    try:
+        with socket.create_connection((parts.hostname, port), timeout):
+            return True
+    except (OSError, UnicodeError):
+        return False
 
 
 def load_proxies(path: Path) -> list[str]:
@@ -166,6 +204,10 @@ class ProxyPool:
         self._failures: dict[str, int] = defaultdict(int)
         self._resting: dict[str, float] = {}
         self._max_failures, self._rest, self._next = max_failures, rest, 0
+
+    @property
+    def used(self) -> bool:
+        return bool(self._proxies)
 
     def pick(self) -> str | None:
         """None means "no proxies configured". Never falls back to a direct
@@ -251,6 +293,7 @@ class HttpFetcher:
         self,
         *,
         proxies: list[str] = (),
+        gateways: dict[str, str] | None = None,
         timeout: float = 15,
         retries: int = 2,
         per_host: int = 2,
@@ -261,7 +304,7 @@ class HttpFetcher:
         http2: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
-        self._pool = ProxyPool(list(proxies))
+        self._pool, self._gateways = ProxyPool(list(proxies)), gateways or {}
         self._timeout, self._retries, self._max_wait = timeout, retries, max_wait
         self._backoff_base, self._transport = backoff_base, transport
         self._http2 = http2
@@ -273,9 +316,13 @@ class HttpFetcher:
         # Held only while a request is running, never while waiting for a host.
         self._slots = asyncio.Semaphore(concurrency)
 
+    @property
+    def proxied(self) -> bool:
+        return self._pool.used
+
     @asynccontextmanager
     async def _session(self, host: str, proxy: str | None) -> AsyncIterator[httpx.AsyncClient]:
-        key = (host, proxy)
+        key, inside = (host, proxy), proxy in self._gateways.values()
         session = self._sessions.get(key)
         if session and session.uses >= REQUESTS_PER_SESSION:
             session.retired = True
@@ -286,7 +333,8 @@ class HttpFetcher:
             options = {"transport": self._transport} if self._transport else \
                 {"http2": self._http2, "verify": self._tls}
             session = _Session(httpx.AsyncClient(
-                proxy=proxy, timeout=self._timeout, max_redirects=8, **options))
+                proxy=proxy, timeout=max(self._timeout, GATEWAY_TIMEOUT) if inside else self._timeout,
+                max_redirects=8, event_hooks={"request": [] if inside else [_stay_out]}, **options))
             self._sessions[key] = session
         self._sessions.move_to_end(key)
         session.uses += 1
@@ -308,22 +356,27 @@ class HttpFetcher:
         await asyncio.gather(*(s.client.aclose() for s in sessions), return_exceptions=True)
 
     async def fetch(self, site: Site, username: str) -> Response:
-        gate = self._gates[site.host]
+        gate, gateway = self._gates[site.host], self._gateways.get(site.network)
+        if site.network and not gateway:
+            raise FetchError(f"needs_{site.network}")
+        limit = max(self._timeout, GATEWAY_TIMEOUT) if gateway else self._timeout * 2
         async with gate.slots:
             for attempt in range(self._retries + 1):
                 await gate.wait()
                 last = attempt == self._retries
-                proxy = self._pool.pick()
+                proxy = gateway or self._pool.pick()
                 started = time.monotonic()
                 try:
                     # wait_for bounds servers that trickle bytes forever.
                     async with self._slots:
                         response = await asyncio.wait_for(
-                            self._once(site, username, proxy), self._timeout * 2)
+                            self._once(site, username, proxy), limit)
                 except (httpx.HTTPError, httpx.InvalidURL, asyncio.TimeoutError, ValueError,
                         H2Error) as exc:
                     self._pool.report(proxy, ok=False)
                     why = describe(exc, proxy)
+                    if gateway and isinstance(exc, httpx.ProxyError):
+                        why = "connection_failed"  # the gateway works, the site behind it does not
                     log.debug("%s: attempt %d of %d failed after %.1f s%s: %s (%r)", site.name, attempt + 1,
                               self._retries + 1, time.monotonic() - started, _via(proxy), why, exc)
                     if last or why in _FINAL and not proxy:

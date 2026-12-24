@@ -60,7 +60,7 @@ class PlaceMap {
       const g = this.make('g', {'data-i': i, 'data-x': p.lon + 180, 'data-y': this.y(p.lat), class: `place ${p.kind} ${hue(first.site)}` + (i === next ? ' on' : ''), tabindex: 0, role: 'button', 'aria-label': `${p.name}: ${p.accounts.length}`});
       const text = (name, y, value) => { const el = this.make('text', {class: name, y}); el.textContent = value; return el; };
       g.append(this.make('line', {class: 'stem'}), this.make('circle', {class: 'spot', r: 3}), this.make('circle', {class: 'disc', r: 21}), text('letter', 6, [...first.site][0].toUpperCase()),
-        text('label', -27, p.accounts.length > 1 ? `${p.name} (${p.accounts.length})` : p.name), text('who', 35, names.slice(0, 2).join('، ').slice(0, 40) + (names.length > 2 ? ` +${names.length - 2}` : '')));
+        text('label', -27, p.accounts.length > 1 ? `${p.name} (${p.accounts.length})` : p.name), text('who', 35, names.slice(0, 2).join(S.language === 'ar' ? '، ' : ', ').slice(0, 40) + (names.length > 2 ? ` +${names.length - 2}` : '')));
       this.portrait(g, p.accounts);
       g.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch' && !e.buttons && !this.open) this.peek(g.querySelector('.disc'), p.accounts, p.name); });
       g.addEventListener('pointerleave', () => this.unpeek()); return g;

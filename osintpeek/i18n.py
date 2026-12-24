@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 from importlib import resources
 from pathlib import Path
 
@@ -24,6 +25,24 @@ _NO = {"en": ("n", "no"), "ar": ("لا", "ل"), "es": ("n", "no"), "fr": ("n", "
        "pt": ("n", "não", "nao"), "ru": ("н", "нет"), "zh-Hans": ("否",), "zh-Hant": ("否",),
        "ja": ("いいえ",), "ko": ("아니요", "아니오")}
 _current = "en"
+# The window shows what a search prints. Advice about commands and keys means nothing there.
+IN_WINDOW = bool(os.environ.get("OSINTPEEK_PROGRESS"))
+_WITHOUT_COMMANDS = {
+    "Could not be checked (try --browser)": "Could not be checked",
+    "Needs a browser (try --browser)": "Needs a browser",
+    "Hidden by --strict, probably exist": "Hidden, probably exist",
+    "Next check in {n} hours. Press Ctrl+C to stop.": "Next check in {n} hours.",
+    "Direct requests to the target: no (add --probe)": "Direct requests to the target: no",
+    "Still waiting for their retry time: {n} (--retry-now to skip the wait)":
+        "Still waiting for their retry time: {n}",
+    "The site list is {n} days old. To renew it: osintpeek sites update":
+        "The site list is {n} days old. Update it for better results.",
+    "Only the built-in sites are installed. To add thousands more, run: osintpeek sites update":
+        "Only the built-in sites are installed. Update the site list to add thousands more.",
+    "The disk is full. Free some space, then continue with: osintpeek search --resume DIR": "The disk is full.",
+    "not a username: {name} (for a full name use --name)": "this value cannot be used: {name}",
+    "unknown site(s): {names} (see `osintpeek sites list`)": "Unknown sites: {names}",
+}
 _table: dict[str, str] = {}
 
 
@@ -43,6 +62,8 @@ def language() -> str:
 
 
 def t(text: str, **values) -> str:
+    if IN_WINDOW:
+        text = _WITHOUT_COMMANDS.get(text, text)
     text = _table.get(text, text)
     return text.format(**values) if values else text
 
@@ -70,8 +91,12 @@ def load_config() -> dict:
     return config if isinstance(config, dict) else {}
 
 
+_saving = threading.Lock()
+
+
 def save_config(**values) -> None:
-    write_file(config_file(), json.dumps({**load_config(), **values}, ensure_ascii=False), private=False)
+    with _saving:  # else one of two changes at the same moment would be lost
+        write_file(config_file(), json.dumps({**load_config(), **values}, ensure_ascii=False), private=False)
 
 
 def saved_language() -> str | None:
@@ -98,8 +123,9 @@ def system_language() -> str:
 
 def reason(code: str) -> str:
     """A result's reason code in words."""
-    if code.startswith("browser: "):
-        return t("browser") + ": " + ", ".join(map(reason, code[9:].split(", ")))
+    how, _, rest = code.partition(": ")
+    if how in ("browser", "by_hand"):
+        return t(how.replace("_", " ")) + ": " + ", ".join(map(reason, rest.split(", ")))
     match = re.fullmatch(r"(unexpected_)?http_(\d+)", code)
     if match:
         return (t("unexpected reply") + " " if match[1] else "") + f"HTTP {match[2]}"
@@ -109,10 +135,20 @@ def reason(code: str) -> str:
     return code if _current == "en" else t("connection failed")
 
 
+def http_failure(status: int) -> str:
+    """Why a page could not be read, for somebody who does not know the numbers."""
+    if status in (404, 410):
+        return t("The page does not exist (HTTP {n})", n=status)
+    if status >= 500 and status != 999:
+        return t("The site does not work at the moment (HTTP {n})", n=status)
+    return t("The site refuses automatic requests (HTTP {n})", n=status) if status in (
+        401, 403, 405, 406, 407, 418, 429, 451, 999) else f"HTTP {status}"
+
+
 def failure(text: str) -> str:
     """Why something could not be read: one of the codes of net.py, or already a sentence."""
     return reason(text) if re.fullmatch(r"[a-z_]+", text) else text
 
 
 def site_label(name: str) -> str:
-    return name.replace("(name search)", t("(name search)"))
+    return name.replace("(name search)", t("(name search)")).replace("(number)", t("(number)"))
