@@ -14,10 +14,13 @@ from .graph import Graph, domain_graph, people_graph
 from .i18n import reason, site_label, t
 from .identity import evidence_text, group_accounts
 from .models import Result
+from .noise import REASONS as NOISE
+from .noise import is_noise, why_noise
 from .overview import by_username, overview
 from .photos import (
     profile_pictures,
 )
+from .pivots import all_leads, leads_of
 from .places import map_places
 from .report import (
     label_of,
@@ -27,6 +30,7 @@ from .report import (
 from .ui_command import short
 
 GRAPH_LIMIT = 1500
+LEADS_LIMIT = 60
 
 CARD_FACTS = ("bio", "occupation", "company", "location", "followers", "last active", "joined")
 
@@ -103,6 +107,7 @@ def scan_data(folder: Path, finished: bool, tag: str) -> dict:
              "details": {t(k): v for k, v in r.facts.items()},
              "facts": [[t(k), r.facts[k]] for k in CARD_FACTS if r.facts.get(k)],
              "keywords": r.keywords, "archive": r.metadata.get("archive", ""),
+             "leads": leads_of(r),
              "why": ", ".join(map(reason, r.reasons))} for r in sort_results(results)]
     numbers = overview(results)
     numbers["categories"] = [{**c, "name": t(c["name"])} for c in numbers["categories"]]
@@ -126,8 +131,20 @@ def scan_data(folder: Path, finished: bool, tag: str) -> dict:
                 for at, target, change, old, new in history],
             "trail": [{**s, "why": t(s["why"])} for s in trail], "map": map_places(results),
             "owners": [{**o, "facts": {t(k): v for k, v in o["facts"].items()}} for o in meta.get("owners") or []],
-            "packages": meta.get("packages") or [],
+            "packages": meta.get("packages") or [], "leads": all_leads(results)[:LEADS_LIMIT],
+            "noise": _noise(folder),
             "pictures": len(profile_pictures(results))}
+
+
+def _noise(folder: Path) -> list[dict]:
+    """What was filtered out, so that a person can check the filter."""
+    out = []
+    for (raw,) in query(folder, "SELECT raw_meta FROM results WHERE type='account' AND confidence IS NULL AND "
+                                + "(" + " OR ".join(f"raw_meta LIKE '%\"{r}\"%'" for r in NOISE) + ")"):
+        r = Result.from_dict(json.loads(raw))
+        if is_noise(r):
+            out.append({"name": f"{site_label(r.site)}: {r.username}", "url": r.url, "why": reason(why_noise(r))})
+    return sorted(out, key=lambda x: x["name"].lower())[:200]
 
 
 def _domain_details(s: Subdomain) -> dict[str, str]:

@@ -42,7 +42,14 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-case $TONGUE in ar*) ARABIC=yes SPEAK=ar ;; fr*) ARABIC='' SPEAK=fr ;; es*) ARABIC='' SPEAK=es ;; *) ARABIC='' SPEAK=en ;; esac
+ARABIC=''
+case $TONGUE in
+    ar*) ARABIC=yes SPEAK=ar ;;
+    zh[_-]TW*|zh[_-]HK*|zh[_-]MO*|zh[_-]Hant*) SPEAK=zh-Hant ;;
+    zh*) SPEAK=zh-Hans ;;
+    es*|fr*|de*|pt*|ru*|ja*|ko*) SPEAK=$(printf %.2s "$TONGUE") ;;
+    *) SPEAK=en ;;
+esac
 # The installer speaks the language of the system; the program itself always starts in English.
 [ "$LATIN" ] && [ $SPEAK = ar ] && ARABIC='' SPEAK=en
 have() { command -v "$1" >/dev/null 2>&1; }

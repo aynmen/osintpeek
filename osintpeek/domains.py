@@ -23,6 +23,7 @@ from .fingerprint import favicon_hash, icon_path, panel, technologies
 from .models import Response
 from .names import separator_variants
 from .net import HostGate, parse_retry_after
+from .noise import PARKED
 from .providers import ask
 from .urls import host as host_of
 from .urls import join
@@ -30,10 +31,6 @@ from .verifier import is_challenge
 
 log = logging.getLogger("osintpeek")
 _NAME = re.compile(r"(?=.{1,253}$)([a-z0-9_]([a-z0-9_\-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9\-]{1,62}")
-_PARKED = re.compile(
-    r"domain (is|may be) for sale|buy this domain|this domain is parked|parked (free|domain)|"
-    r"sedoparking|parkingcrew|hugedomains\.com|\bdan\.com|bodis\.com|afternic\.com|domain has expired|"
-    r"default web (site )?page|welcome to nginx|apache2? (ubuntu |debian )?default page|<h1>\s*it works!", re.I)
 
 # Service, CNAME ending, and the text it serves for an address nobody claimed.
 # An empty text means the sign is that the CNAME target no longer resolves.
@@ -386,7 +383,7 @@ class Prober:
             s.state = "needs browser"
         elif s.status_code >= 400:
             s.state = "http error"
-        elif _PARKED.search(response.text[:50_000]):
+        elif PARKED.search(response.text[:50_000]):
             s.state = "parked"
         else:
             s.state = "live"

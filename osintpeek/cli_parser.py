@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 from . import __version__
@@ -14,6 +15,7 @@ from .cli_sites import cmd_check, cmd_list, cmd_update
 from .cli_tools import cmd_diff, cmd_export, cmd_lang, cmd_purge, cmd_sources, cmd_validate
 from .doctor import cmd_doctor
 from .i18n import LANGUAGES, t
+from .names import normalise
 from .report import EXTRA_FORMATS, FORMATS
 from .setup import PARTS, cmd_setup
 from .sites import (
@@ -27,6 +29,13 @@ def _positive(text: str) -> int:
     if value < 1:
         raise argparse.ArgumentTypeError(t("must be at least 1"))
     return value
+
+
+def _year(text: str) -> str:
+    text = normalise(text)
+    if not re.fullmatch(r"(19|20)\d\d", text):
+        raise argparse.ArgumentTypeError(t("Write the year with four digits"))
+    return text
 
 
 def _rate(text: str) -> float:
@@ -130,6 +139,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="search by name without also guessing usernames")
     s.add_argument("--variants", action="store_true",
                    help="also try the usernames with other separators (john_doe, john.doe, johndoe)")
+    s.add_argument("--smart", action="store_true",
+                   help="also try likely variations of the username or name: separators, digits and years, "
+                   "other spellings, Arabic and Latin script (at most 12 for each)")
+    s.add_argument("--year", metavar="YYYY", type=_year,
+                   help="a year that may stand in the username, for --smart")
     s.add_argument("--compare-photos", action="store_true",
                    help="compare profile pictures to link accounts (in memory; not face recognition)")
     s.add_argument("--strict", action="store_true",
@@ -267,6 +281,12 @@ def build_parser() -> argparse.ArgumentParser:
     m.set_defaults(run=cmd_phone)
     m = commands.add_parser("links", help="ready web searches for a username, name, e-mail or number")
     m.add_argument("text", nargs="+")
+    m.add_argument("--template", metavar="TEXT", help="your own search, such as '\"{target}\" site:{domain}'")
+    m.add_argument("--templates", action="store_true", help="also show the ready search templates")
+    for name, text in (("city", "a city, for the templates"), ("domain", "a domain, for the templates"),
+                       ("platform", "a platform such as instagram.com, for the templates"),
+                       ("filetype", "a kind of file such as pdf, for the templates")):
+        m.add_argument(f"--{name}", default="", help=text)
     m.set_defaults(run=cmd_links)
     m = commands.add_parser("profile", parents=[net], help="read one profile page: who it says it is and "
                             "which accounts it links to")

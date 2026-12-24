@@ -261,7 +261,7 @@ def test_doctor_speaks_every_language(parts, monkeypatch):
     codes = {"timeout", "bad_certificate", "tls_failed", "proxy_failed", "no_such_host", "dns_failed",
              "too_many_redirects", "bad_address", "connection_refused", "connection_failed", "connection_lost",
              "bad_answer", "all_proxies_failing"}
-    for language in ("ar", "fr", "es"):
+    for language in set(i18n.LANGUAGES) - {"en"}:
         assert not (texts | codes) - set(i18n.load_table(language)), language
 
 

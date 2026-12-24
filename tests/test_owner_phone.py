@@ -26,6 +26,10 @@ def serve(request: httpx.Request) -> httpx.Response:
     if url.path.startswith("/users/"):
         mail = "Jane.Doe@a.org" if url.path.endswith("jd") else "other@a.org"
         return httpx.Response(200, json={"login": url.path[7:], "email": mail, "name": None})
+    if url.host == "pub.orcid.org":
+        return httpx.Response(200, json={})
+    if url.path != "/search/commits":
+        return httpx.Response(404)
     return httpx.Response(200, json={"items": [
         {"commit": {"author": {"email": "zz@a.org", "name": "No"}}, "author": {"login": "no"}},
         {"commit": {"author": {"email": "jane.doe@a.org", "name": "jane doe"}}, "author": None}]})
@@ -45,7 +49,7 @@ def test_owner_of_an_address():
 def test_owner_unknown_or_unreachable():
     owner = asyncio.run(find_owner("jane@a.org", {"PGP keys"}, transport=httpx.MockTransport(
         lambda r: httpx.Response(404 if "gravatar" in r.url.host else 403))))
-    assert not owner.found and owner.failed == {"GitHub e-mail": "HTTP 403"}
+    assert not owner.found and set(owner.failed.values()) == {"HTTP 403"} and "PGP keys" not in owner.failed
     assert guesses("info@a.org") == guesses("12345@a.org") == []
     assert guesses("jane+shop@a.org") == ["jane"]
 

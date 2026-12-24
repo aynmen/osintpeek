@@ -17,10 +17,12 @@ from osintpeek import (
     common,
     diagnose,
     documents,
+    dorks,
     extract,
     i18n,
     identity,
     mail,
+    noise,
     phone,
     photos,
     providers,
@@ -71,7 +73,7 @@ def interface_texts() -> set[str]:
     texts |= {"published with the address", "guess from the spelling of the address", "published on the profile",
               "two profiles link to it", "the profiles link to each other"}
     texts |= {*phone._TYPES.values(), "unknown", "first carrier", *phone.read_number("+44 20 7946 0958")["facts"]}
-    texts |= set(search_links(["x"]))
+    texts |= set(search_links(["x"])) | {*noise.REASONS, *dorks.PRESETS}
 
     for script in (Path(osintpeek.__file__).parent / "webui").glob("*.js"):
         texts.update(re.findall(r'\bT\("([^"]+)"', script.read_text("utf-8")))
@@ -108,7 +110,7 @@ def interface_texts() -> set[str]:
     return texts - {"", argparse.SUPPRESS}
 
 
-@pytest.mark.parametrize("code", ["ar", "fr", "es"])
+@pytest.mark.parametrize("code", [c for c in i18n.LANGUAGES if c != "en"])
 def test_every_text_is_translated(code):
     table = i18n.load_table(code)
     assert sorted(interface_texts() - set(table)) == []
@@ -135,9 +137,30 @@ def test_language_is_remembered(monkeypatch, capsys):
 
 def test_first_run_asks_for_the_language(monkeypatch):
     monkeypatch.setattr(common, "is_interactive", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda prompt: "1")
+    monkeypatch.setattr("builtins.input", lambda prompt: "2")
     assert cli.main(["search", "bob", "--only", "GitHub", "--dry-run"]) == 0
     assert i18n.saved_language() == "ar"
+    monkeypatch.setattr("builtins.input", lambda prompt: "zh-hant")
+    assert common.choose_language() == "zh-Hant"
+
+
+@pytest.mark.parametrize("name, code", [
+    ("de_DE.UTF-8", "de"), ("pt_BR.UTF-8", "pt"), ("zh_CN.UTF-8", "zh-Hans"), ("zh_TW.UTF-8", "zh-Hant"),
+    ("zh_HK", "zh-Hant"), ("ja_JP.UTF-8", "ja"), ("ko_KR.UTF-8", "ko"), ("C.UTF-8", "en"), ("sv_SE", "en")])
+def test_the_language_of_the_system(name, code, monkeypatch):
+    monkeypatch.setenv("LC_ALL", name)
+    assert i18n.system_language() == code
+
+
+@pytest.mark.parametrize("code", i18n.LANGUAGES)
+def test_every_language_is_complete(code):
+    from osintpeek import phone, places
+    i18n.set_language(code)
+    yes, no = i18n.yes_no_hint().split("/")
+    assert i18n.yes_no(yes) is True and i18n.yes_no(no) is False
+    assert (code == "en") == (i18n.t("Save") == "Save")
+    land = places.find_place("Germany").label()
+    assert (land == "Germany") == (code == "en") and phone.read_number("+4930123456")["facts"]["country"]
 
 
 def test_yes_and_no_follow_the_language():

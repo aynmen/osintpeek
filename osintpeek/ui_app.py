@@ -24,7 +24,7 @@ from pathlib import Path
 
 import httpx
 
-from . import __version__, i18n, setup
+from . import __version__, dorks, i18n, setup
 from .browser import INSTALL
 from .cli_lookup import check_addresses
 from .cli_tools import cmd_export, cmd_purge, compare_folders, saved_meta
@@ -37,7 +37,7 @@ from .identity import group_accounts
 from .mail import find_addresses
 from .models import Confidence, Result, Status
 from .net import HttpFetcher, check_proxy, first
-from .owner import find_owner
+from .owner import find_owner, owner_sources
 from .people import search_links
 from .photos import (
     file_stem,
@@ -230,7 +230,7 @@ class App:
                 "strings": i18n.load_table(i18n.language()),
                 "sources": [{"name": n, "kind": t(k), "on": n not in disabled} for n, k in catalogue().items()],
                 "speed": self.speed, "proxies": len(self.proxies), "results": str(self.results),
-                "formats": [*FORMATS, *EXTRA_FORMATS], "list_age": list_age(),
+                "formats": [*FORMATS, *EXTRA_FORMATS], "dorks": dorks.templates(), "list_age": list_age(),
                 "site_care": i18n.load_config().get("site_care") is True, "last_check": last_check(),
                 "categories": sorted({s.category.lower() for s in self._sites()}),
                 "countries": sorted({c for s in self._sites() for c in s.countries}),
@@ -346,12 +346,21 @@ class App:
                 for c in checks]
 
     def owner(self, params: dict) -> dict:
-        """What the owner of one address publishes under it."""
+        """What the owner of one address publishes under it. The page asks for a few sources at a
+        time, so that each answer is shown as soon as it is there; without one all are asked."""
         address = field(params, "address", t("Enter an e-mail address"), 254)
         if find_addresses(address) != [address]:
             raise BadRequest(t("invalid spelling"))
         proxy = first(self.proxies)
-        owner = asyncio.run(find_owner(address, disabled_sources(), proxy=proxy))
+        off, only = disabled_sources(), params.get("sources")
+        if params.get("list") is True:
+            return {"sources": owner_sources(off)}
+        if only:
+            unknown = set(map(str, only)) - set(owner_sources(off)) if isinstance(only, list) else {str(only)}
+            if unknown:
+                raise BadRequest(t("unknown source: {name}", name=min(unknown)[:80]))
+            off = set(owner_sources()) - set(only)
+        owner = asyncio.run(find_owner(address, off, proxy=proxy))
         graph = Graph()
         mail, picture = graph.node("email", address), ""
         for finding in owner.found.values():
@@ -367,9 +376,12 @@ class App:
                     picture = secrets.token_hex(8)
                     with self._lock:
                         self.shown["owner", picture] = time.monotonic(), shown
-        return {"address": address, "id": mail, "graph": json.loads(graph.to_json()), "guesses": owner.guesses,
-                "picture": picture, "failed": {k: t(v) for k, v in owner.failed.items()}, "found": [
-                    {"source": k, "names": f.names, "accounts": f.accounts,
+        return {"address": address, "id": mail, "empty": owner.empty,
+                "graph": json.loads(graph.to_json()), 
+                "picture": picture, "failed": {k: t("busy now, try again later") if v == "HTTP 429" or
+                                                "GitHub" in k and v == "HTTP 403" else t(v)
+                                                for k, v in owner.failed.items()}, "found": [
+                    {"source": k, "names": f.names, "accounts": f.accounts, "mentions": f.mentions,
                      "facts": {t(n): v for n, v in f.facts.items()}} for k, f in owner.found.items()]}
 
     def phone(self, params: dict) -> dict:
@@ -382,6 +394,19 @@ class App:
 
     def links(self, params: dict) -> dict:
         return {"links": self._links([field(params, "text", t("Enter a text"), 200)])}
+
+    def dorks(self, params: dict) -> dict:
+        """The links for one search template."""
+        text = field(params, "template", t("Choose or write a template"), dorks.LENGTH)
+        values = {k: field(params, k, limit=200) for k in dorks.FIELDS[1:]}
+        query, links = dorks.search(text, {**values, "target": field(params, "text", t("Enter a text"), 200)})
+        return {"query": query, "links": links}
+
+    def dork_save(self, params: dict) -> dict:
+        """Keeps a template of the user, or removes it if the template is empty."""
+        name = field(params, "name", t("Give the template a name"), 80)
+        dorks.keep(name, field(params, "template", limit=dorks.LENGTH))
+        return {"dorks": dorks.templates()}
 
     @staticmethod
     def _links(texts: list[str]) -> list[dict]:
@@ -699,7 +724,8 @@ class App:
     GET = ("init", "state", "data", "saved", "sites", "pictures", "previews", "evidence", "assistant", "program")
     POST = ("run", "resume", "stop", "save", "close", "open", "delete", "email", "diff", "export", "photos",
             "report", "profile", "dns",
-            "owner", "phone", "links", "capture", "document", "models", "summary", "breach", "explain", "care",
+            "owner", "phone", "links", "dorks", "dork_save",
+            "capture", "document", "models", "summary", "breach", "explain", "care",
             "source", "language", "theme", "network", "remove", "quit")
 
     def cleanup(self) -> None:

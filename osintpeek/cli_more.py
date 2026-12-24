@@ -40,7 +40,7 @@ def add_commands(commands, proxy) -> None:
                    "(default: Ollama, http://127.0.0.1:11434)")
     m.set_defaults(run=cmd_summary)
     m = commands.add_parser("breach", parents=[proxy],
-                            help="check your own e-mail address in Have I Been Pwned (needs a key)")
+                            help="in which known data leaks your own e-mail address appears")
     m.add_argument("address")
     m.add_argument("--mine", action="store_true", help="confirm that the address is yours")
     m.set_defaults(run=cmd_breach)
@@ -166,18 +166,16 @@ def cmd_summary(args) -> int:
 
 
 def cmd_breach(args) -> int:
-    from .breach import KEY_VARIABLE, check_breaches, saved_key
+    from .breach import check_breaches, saved_key
 
     if not args.mine and not (common.is_interactive() and common.ask(t("Is this your own address?"))):
         raise UsageError(t("Only your own address may be checked: confirm with --mine"))
-    if not saved_key():
-        _line(t("Put the key into the variable {name}", name=KEY_VARIABLE))
     try:
         found = check_breaches(args.address, saved_key(), proxy=first(common.proxies_from(args)))
     except ValueError as exc:
         raise UsageError(str(exc)) from exc
     for b in found:
-        _line(f"{b['date']}  {b['name']}: {', '.join(b['data'])}")
+        _line(f"{b['date'] or '?'}  {b['name']}" + (f": {', '.join(b['data'])}" if b["data"] else ""))
     _line(t("Known leaks with this address: {n}", n=len(found)))
     return 0
 

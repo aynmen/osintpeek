@@ -2,7 +2,7 @@
 
 <h1 align="center">OsintPeek</h1>
 
-OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 27,000 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, except for the optional breach check of your own address.
+OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 27,000 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
 
 <p align="center"><img src="assets/screenshot.png" width="720" alt="The start page of OsintPeek: one search box, and buttons for the kind of input"></p>
 
@@ -17,7 +17,10 @@ OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows.
 | **Name search** | Asks sites that allow a search by full name, and tries usernames made from it, also from Arabic names |
 | **Connections** | Reads public profiles, follows the links that their owners placed there, and groups accounts that probably have the same owner, with the evidence for it |
 | **Domains** | Collects subdomains from public records, with DNS, registration and hosting data. Contacts the hosts only if you ask for it |
-| **E-mail and telephone** | Shows what the owner of an address publishes under it, and reads the country and type of a number offline |
+| **E-mail** | Looks for the whole address in 88 public sources and lists the names, accounts and pages that show exactly this address |
+| **Data leaks** | Tells you which known leaks contain your own address, without an API key and without showing passwords |
+| **Telephone** | Reads the country, type and first carrier of a number offline |
+| **Map** | Shows the places that profiles state, with the accounts, their pictures and a short bio in a circle around each place |
 | **Watching** | Repeats a search and reports what changed |
 | **Evidence** | Saves pages and screenshots with SHA-256 checksums, so later changes can be noticed |
 | **Presentation** | Account cards, a graph, a map and a timeline; reports in HTML, JSON, CSV, Excel, PDF and more |
@@ -131,10 +134,12 @@ osintpeek ui --install-shortcut    # adds it to the applications menu (Linux)
 - **Start page:** one box for a username, name, e-mail address, telephone number or domain. The kind is recognised as you type.
 - **Results:** a card per account with its picture and main facts, plus a summary, a graph, a map and a table. Results appear while the search runs.
 - **Graph:** right-click an element to search further from it. You can add notes, flags and links, undo, find the path between two elements, and save the graph as a picture, GraphML, CSV or a file to open later.
+- **Map:** click a place to see its accounts around it; point at one to enlarge its name, picture and bio. The map is built in, and no map service is asked. It shows what people wrote, not where they are.
+- **Leaks:** *My address in leaks* asks XposedOrNot and LeakCheck, which receive the address. With your own Have I Been Pwned key, only that service is asked.
 - **Pictures** stay in memory until you press *Download*.
 - **Saving:** results are temporary until you press *Save*. The program asks before it closes with unsaved results. Only watches are always saved, because they compare with earlier rounds.
-- **Languages:** English, Arabic, French and Spanish. The interface starts in English and remembers your choice.
-- **Colours** follow the theme of your device, or stay light or dark if you prefer.
+- **Languages:** English, Arabic, Spanish, French, German, Portuguese, Russian, Simplified Chinese, Traditional Chinese, Japanese and Korean. Choose one at the top of the window. The interface starts in English and remembers your choice. The translations were made by an AI model; corrections in `osintpeek/locale/` are welcome.
+- **Colours** follow the light or dark theme of your device, and change with it at once. The moon button keeps them light or dark if you prefer.
 
 The interface runs on your computer only and refuses requests from any page but its own.
 
@@ -152,6 +157,7 @@ osintpeek search --name "Jane Doe" --name-only      # only accounts that display
 osintpeek search alice --depth quick                # well-known sites (about 1,000)
 osintpeek search alice --depth full                 # every small forum too (about 27,000)
 osintpeek search john_doe --variants                # also john.doe, john-doe, johndoe
+osintpeek search john_doe --smart --year 1990       # also digits, years, other spellings, Arabic and Latin script
 osintpeek search 'john{?}doe'                       # john_doe, john-doe, john.doe
 osintpeek search jane doe --permute                 # combinations: janedoe, doe_jane, ...
 osintpeek search alice --deep                       # follow usernames linked from two or more profiles
@@ -173,7 +179,9 @@ osintpeek search alice -c 20 --rate 1 --retries 4   # gentler
 osintpeek search --name "Jane Doe" --dry-run        # show the plan only
 ```
 
-`--name` asks about 17 sites that allow a search by name. Facebook, LinkedIn, Instagram and X require a login for that, so OsintPeek gives you ready links instead.
+`--name` asks 23 public sources that allow a search by name. Facebook, LinkedIn, Instagram and X require a login for that, so OsintPeek gives you ready links instead.
+
+A name is always searched as a whole, in any script. It is searched in the language in which you write it and is not translated; `--smart` adds other spellings, other scripts and usernames made from the name. An account must show the first **and** the last part together; with three or four parts it may leave out a middle name, but not show another one. Accounts under usernames guessed from the name count only if their page shows the name. An e-mail address is searched as a whole as well, never by the part before the @: `osintpeek email ADDRESS --owner` asks 88 public sources, among them 65 forums, and lists the names, accounts and pages that show exactly this address. Google and similar engines refuse automatic searches, so they are not among them.
 
 ### Saving, continuing and watching
 
@@ -216,11 +224,13 @@ osintpeek profile https://github.com/octocat        # read one page
 osintpeek email jane@example.com --owner            # what its owner publishes under it
 osintpeek phone +966501234567                       # country, type, first carrier; offline
 osintpeek links "Jane Doe"                          # ready web searches
+osintpeek links "Jane Doe" --city Oslo --filetype pdf   # with the search templates
+osintpeek links "Jane Doe" --template '"{target}" site:{domain}' --domain example.com
 osintpeek document report.pdf                       # author, software, dates
 osintpeek places results/alice                      # places that the profiles state
 osintpeek evidence results/alice                    # pages, pictures and checksums; --check verifies them
 osintpeek summary results/alice --model qwen3:8b    # by an AI model on this computer
-osintpeek breach me@example.com --mine              # needs a key in HIBP_API_KEY
+osintpeek breach me@example.com --mine              # known data leaks; HIBP_API_KEY is optional
 osintpeek mcp --config                              # let AI programs use OsintPeek (read-only)
 ```
 
@@ -232,7 +242,7 @@ osintpeek sites check --prune                       # stop using rules that no l
 osintpeek sites explain GitHub --username octocat   # why does this site answer like that?
 osintpeek sites validate my-sites.yaml              # find mistakes in a site file
 osintpeek sources --disable npm,RDAP                # stop asking some outside sources
-osintpeek lang fr                                   # language of the terminal; --lang en for one run
+osintpeek lang de                                   # language of the terminal; --lang en for one run
 ```
 
 To add sites, pass a file with `--sites`, or put it into the folder `sites.d` of the data folder:
@@ -294,7 +304,7 @@ Results go to standard output and errors to standard error.
 
 ```json
 {"schema": 1,
- "meta": {"tool": "osintpeek 0.16.0", "usernames": ["alice"], "complete": true, "...": "..."},
+ "meta": {"tool": "osintpeek 0.17.0", "usernames": ["alice"], "complete": true, "...": "..."},
  "results": [{"username": "alice", "site": "GitHub", "url": "https://github.com/alice",
               "status": "found", "category": "coding", "confidence": "confirmed", "score": 95,
               "http_status": 200, "reasons": ["control_absent"], "metadata": {}, "name_match": null,
@@ -338,7 +348,7 @@ osintpeek search alice --debug                      # the same in the terminal
 | `not_found`, `invalid` | The site has no such user, or does not allow such a name |
 | `error` | A network failure, or the site gives the same answer for every name |
 
-For each hit OsintPeek asks the same site for a random name of the same kind, and does it again with another one. If both names get the same page, the hit is dropped. `--no-control` turns this off. The column `reasons` lists the evidence.
+For each hit OsintPeek asks the same site for a random name of the same kind, and does it again with another one. If both names get the same page, the hit is dropped. Parked domains, empty pages, bare login forms and "not found" pages are taken out of the unconfirmed results too; the interface lists them under "Filtered out as noise". `--no-control` turns this off. The column `reasons` lists the evidence.
 
 Accounts are then grouped by owner, with points for each kind of evidence: links in both directions (75), the same published e-mail address (60), a link in one direction, the same website or the same picture (45), the same full name or a similar bio (25), the same username or place (10), and the same language (5). A total of 70 is `confirmed`, 45 `likely` and 35 `review`. These are estimates, not probabilities.
 
@@ -346,7 +356,7 @@ Known limits: OsintPeek does not solve CAPTCHAs, imitate a browser's TLS fingerp
 
 ## Privacy
 
-- Usernames are sent to the sites that are checked, and domains to the public sources. Nothing else leaves your computer.
+- Usernames are sent to the sites that are checked, names and e-mail addresses to the public sources that are searched, and domains to the public records. The leak check sends your own address to the services named above. Nothing else leaves your computer.
 - `export --redact` removes e-mail addresses, telephone numbers, places, work details, identifiers and pictures. It keeps usernames, display names and links, so the copy is **not anonymous**.
 - Share an export, not the folder of a scan: `scan.db` holds the raw data. Saved files are not encrypted.
 - OsintPeek does not guess e-mail addresses, does not test whether an address or number is registered somewhere, and does not recognise faces. Pictures and addresses are not collected from platforms for children.
@@ -356,7 +366,7 @@ Known limits: OsintPeek does not solve CAPTCHAs, imitate a browser's TLS fingerp
 | Part | Files in `osintpeek/` |
 |---|---|
 | Command line | `cli.py` (start), `cli_parser.py` (options), `common.py` (terminal), `cli_*.py` (commands), `doctor.py` |
-| Search | `scan.py`, `engine.py` (requests at once), `verifier.py` (judgement), `extract.py`, `links.py`, `identity.py`, `chain.py`, `people.py` |
+| Search | `variations.py`, `noise.py`, `pivots.py`, `dorks.py`, `scan.py`, `engine.py` (requests at once), `verifier.py` (judgement), `extract.py`, `links.py`, `identity.py`, `chain.py`, `people.py` |
 | Domains | `domain_scan.py`, `domains.py`, `providers.py`, `fingerprint.py` |
 | Network and files | `net.py`, `browser.py`, `files.py`, `store.py` |
 | Sites | `sites.py`, `importers.py`, `diagnose.py`, `data/` |
@@ -374,4 +384,4 @@ To run the tests: `pip install -e ".[dev]"`, then `ruff check .` and `pytest`.
 
 ## License
 
-OsintPeek is under the [MIT License](LICENSE). Other parts keep their own licenses: the site lists of WhatsMyName (CC BY-SA 4.0), Sherlock and Maigret (MIT), and the map by Natural Earth (public domain). The Windows installer also contains Python, Qt for Python (LGPL v3), Chromium and the Python libraries; their license texts are installed with the program.
+OsintPeek is under the [MIT License](LICENSE). Other parts keep their own licenses: the site lists of WhatsMyName (CC BY-SA 4.0), Sherlock and Maigret (MIT), the map by Natural Earth (public domain) and the list of cities by [GeoNames](https://www.geonames.org) (CC BY 4.0, shortened). Names of countries come from the Unicode CLDR (Unicode License v3). The Windows installer also contains Python, Qt for Python (LGPL v3), Chromium and the Python libraries; their license texts are installed with the program.

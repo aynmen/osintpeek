@@ -6,6 +6,7 @@ import phonenumbers
 from phonenumbers import PhoneNumberFormat, PhoneNumberType, carrier, geocoder, timezone
 
 from .i18n import language, t
+from .places import country_names
 
 _TYPES = {PhoneNumberType.MOBILE: "mobile", PhoneNumberType.FIXED_LINE: "landline",
           PhoneNumberType.FIXED_LINE_OR_MOBILE: "landline or mobile", PhoneNumberType.VOIP: "internet telephony",
@@ -31,14 +32,17 @@ def read_number(text: str, country: str = "") -> dict:
     def form(kind) -> str:
         return phonenumbers.format_number(number, kind)
 
-    lang = language()
-    place = geocoder.description_for_number(number, lang)
-    land = geocoder.country_name_for_number(number, lang) or phonenumbers.region_code_for_number(number) or ""
+    lang, _, script = language().partition("-")
+    script = script if script == "Hant" else None  # else the simplified one, which has no name there
+    code = phonenumbers.region_code_for_number(number) or ""
+    place = geocoder.description_for_number(number, lang, script=script)
+    land = country_names().get(language(), {}).get(code) or geocoder.country_name_for_number(number, lang) or code
     zones = [z for z in timezone.time_zones_for_number(number) if z != timezone.UNKNOWN_TIMEZONE]
     facts = {"country": land, "area": place if place != land else "",
              "type": t(_TYPES.get(phonenumbers.number_type(number), "unknown")),
              # Numbers can be taken along to another company, so this is the first one only.
-             "first carrier": carrier.name_for_number(number, lang) or carrier.name_for_number(number, "en"),
+             "first carrier": (carrier.name_for_number(number, lang, script=script)
+                               or carrier.name_for_number(number, "en")),
              "time zone": ", ".join(zones[:3]) + (" …" if len(zones) > 3 else "")}
     return {"valid": phonenumbers.is_valid_number(number),
             "forms": list(dict.fromkeys([form(PhoneNumberFormat.E164), form(PhoneNumberFormat.INTERNATIONAL),

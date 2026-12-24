@@ -28,7 +28,7 @@ from osintpeek.names import decode_list, read_names
 from osintpeek.net import HttpFetcher
 from osintpeek.overview import by_username, overview
 from osintpeek.owner import Finding, Owner
-from osintpeek.places import find_place, map_places
+from osintpeek.places import find_place, map_places, place_in_text
 from osintpeek.scan import merge
 from osintpeek.sites import Site, broken_names, least_recent, note_checked, write_names
 from osintpeek.store import Store
@@ -160,10 +160,10 @@ def test_the_chain_follows_only_strong_hints():
     assert [s["to"] for s in chain.steps] == ["jdoe", "jane@work.example", "jd2"]
 
 
-def test_a_guess_leads_nowhere_further():
+def test_the_part_before_the_at_is_never_searched_as_a_username():
     chain = Chain([], ["jane@example.com"])
-    names, _ = chain.learn_owner(Owner("jane@example.com", guesses=["jane"]), LinkResolver(SITES))
-    assert names == ["jane"]
+    names, accounts = chain.learn_owner(Owner("jane@example.com", guesses=["jane"]), LinkResolver(SITES))
+    assert names == accounts == chain.usernames == chain.steps == []
     assert chain.next_emails([account(email="other@example.com")]) == []
 
 
@@ -272,11 +272,53 @@ def test_the_document_command(tmp_path, capsys):
 
 @pytest.mark.parametrize("text,place", [
     ("Riyadh, Saudi Arabia", "Riyadh"), ("الرياض", "Riyadh"), ("جدة، السعودية", "Jeddah"), ("Berlin 🇩🇪", "Berlin"),
-    ("Paris, Texas", "Texas"), ("Georgia", "Georgia"), ("London, UK", "London"), ("🇸🇦", "Saudi Arabia"),
-    ("Earth", None), ("on the road", None), ("", None), ("London, Ontario, Canada", "Canada")])
+    ("Paris, Texas", "Paris"), ("Georgia", "Georgia"), ("London, UK", "London"), ("🇸🇦", "Saudi Arabia"),
+    ("Earth", None), ("on the road", None), ("", None), ("London, Ontario, Canada", "London")])
 def test_places_are_recognised_but_not_guessed(text, place):
     found = find_place(text)
     assert (found and found.names[0]) == place
+
+
+@pytest.mark.parametrize("text,place,country", [
+    ("Lillehammer", "Lillehammer", "NO"), ("Brno", "Brno", "CZ"), ("خان يونس", "Khān Yūnis", "PS"),
+    ("غزة", "Gaza City", "PS"), ("NO", "Norway", "NO"), ("CA", None, None), ("Paris, TX", "Paris", "US"),
+    ("Paris, Texas", "Paris", "US"), ("Berlin, DE", "Berlin", "DE"), ("London, Ontario", "London", "CA"),
+    ("London, ON", "London", "CA"), ("Toronto, CA", "Toronto", "CA"),
+    ("Cambridge, MA", "Cambridge", "US"),
+    ("Cambridge", "Cambridge", "GB"), ("asia", None, None),
+    ("https://api.chess.com/pub/country/FR", "France", "FR"),
+    ("Home", None, None), ("102", None, None), ("Internet", None, None), ("Portland, OR", "Portland", "US")])
+def test_smaller_cities_and_codes(text, place, country):
+    found = find_place(text)
+    assert (found and found.names[0], found and found.country) == (place, country)
+
+
+@pytest.mark.parametrize("text,place", [
+    ("Dev. 📍 Cairo, Egypt | coffee", "Cairo"), ("Designer based in Berlin and happy", "Berlin"),
+    ("Berlin-based artist", "Berlin"),
+    ("Photographer from Beirut", "Beirut"), ("مصور من غزة", "Gaza City"), ("اعيش بغزة", "Gaza City"),
+    ("مهندس مقيم في الرياض", "Riyadh"),
+    ("I live in Lillehammer", "Lillehammer"), ("Paris is nice", None), ("news from people", None),
+    ("كاتب من أجل الحياة", None),
+    ("Quotes from Nobody", None), ("واحد من الناس", None), ("Free Palestine 🇵🇸", None), ("", None)])
+def test_a_place_in_a_description(text, place):
+    found = place_in_text(text)
+    assert (found and found[0].names[0]) == place
+
+
+def test_the_map_reads_descriptions_and_drops_numbers():
+    found = map_places([account(bio="Dev 📍 Cairo"), account("B", location="102"),
+                        account("C", location="FR", bio="from Rome")])
+    assert [(p["country"], p["accounts"][0]["text"]) for p in found["places"]] == [
+        ("EG", "📍 Cairo"), ("FR", "FR")]
+    assert found["unknown"] == []
+
+
+def test_the_map_says_who_is_at_a_place():
+    one = account(location="Cairo", bio="Writes code")
+    one.facts["name"] = "Jane Doe"
+    people = map_places([one, account("B", location="Cairo")])["places"][0]["accounts"]
+    assert [(a["name"], a["bio"]) for a in people] == [("Jane Doe", "Writes code"), ("", "")]
 
 
 def test_the_map_groups_accounts_and_uses_the_language():
@@ -335,7 +377,31 @@ def test_leaks_of_the_own_address(capsys, monkeypatch):
             ask(status, {})
     monkeypatch.delenv("HIBP_API_KEY", raising=False)
     assert main(["breach", "me@example.com"]) == 2 and "--mine" in capsys.readouterr().err
-    assert main(["breach", "me@example.com", "--mine"]) == 2
+    monkeypatch.setattr("osintpeek.breach._free", lambda address, options: [
+        {"name": "A", "date": "", "data": []}])
+    assert main(["breach", "me@example.com", "--mine"]) == 0 and "A" in capsys.readouterr().out
+
+
+def test_leaks_without_a_key():
+    def ask(exposed, leakcheck):
+        def serve(request):
+            if request.url.path == "/v1/breaches":
+                return httpx.Response(200, json={"exposedBreaches": [
+                    {"breachID": "Canva", "breachedDate": "2019-05-24T00:00:00+00:00", "domain": "canva.com",
+                     "exposedData": ["Passwords"], "exposureDescription": "x", "verified": True}]})
+            return exposed if "xposedornot" in request.url.host else leakcheck
+        return check_breaches("me@example.com", "", transport=httpx.MockTransport(serve))
+
+    none = httpx.Response(200, json={"success": False, "error": "Not found"})
+    found = ask(httpx.Response(200, json={"breaches": [["Canva", "Old"]]}), httpx.Response(200, json={
+        "success": True, "sources": [{"name": "Canva.com", "date": "2019-06"},
+                                     {"name": "Canva-2024", "date": "2024-01"},
+                                     {"name": "Old.com", "date": "2011-01"}]}))
+    assert [(b["name"], b["date"], b["data"]) for b in found] == [
+        ("Canva-2024", "2024-01", []), ("Canva", "2019-05-24", ["Passwords"]), ("Old", "", [])]
+    assert ask(httpx.Response(404), none) == [] and ask(httpx.Response(500), none) == []
+    with pytest.raises(ValueError):
+        ask(httpx.Response(500), httpx.Response(429))
 
 
 # Looking after the site list

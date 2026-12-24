@@ -220,6 +220,7 @@ def _people_page(results, meta, header, rows) -> str:
             f'<span dir="ltr">{escape(o["address"])}</span> ({escape(o["source"])}): '
             + escape(", ".join([*o["names"], *(f"{t(k)}: {v}" for k, v in o["facts"].items())])) + " "
             + " · ".join(_link(a["url"], f"{a['site']}: {a['username']}") for a in o["accounts"])
+            + " " + " · ".join(_link(m["url"], m["title"]) for m in o.get("mentions") or [])
             for o in meta["owners"]])))
     for group in meta.get("identities") or []:
         accounts = _items([

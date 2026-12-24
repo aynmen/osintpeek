@@ -19,8 +19,10 @@ from .i18n import t
 from .links import LinkResolver
 from .models import Confidence, Result, Status
 from .net import HttpFetcher, first
+from .noise import require_name
 from .owner import find_owner
 from .people import PROVIDERS, search_people
+from .pivots import bio_of, handles
 from .sites import QUICK, Site, load_sites
 from .store import DONE, Store
 
@@ -40,6 +42,7 @@ class Plan:
     keywords: list[str] = field(default_factory=list)
     emails: list[str] = field(default_factory=list)
     chain: int = 0
+    name_queries: list[str] = field(default_factory=list)  # spellings of the full name to search for
 
     def save(self, directory: Path) -> None:
         write_file(directory / "run.json", json.dumps(
@@ -89,6 +92,7 @@ def merge(old: Result | None, new: Result) -> Result:
         new.facts = {**old.facts, **new.facts}
         urls = {x["url"] for x in new.links}
         new.links += [x for x in old.links if x["url"] not in urls]
+        new.pages = list(dict.fromkeys([*new.pages, *old.pages]))[:10]
         new.picture_hash = new.picture_hash or old.picture_hash
         new.found_via, new.derived = new.found_via or old.found_via, new.derived or old.derived
     return new
@@ -104,6 +108,8 @@ class Scan:
         self.progress, self.chain, self.before = progress or Progress(), chain, before or {}
         # Links are matched against the well-known sites only.
         self.resolver = LinkResolver([s for s in load_sites() if s.tier == QUICK and not s.nsfw])
+        # Taken now, because following the trail adds names that are no guesses.
+        self._guessed = {u.lower() for u in plan.derived} if plan.full_name else set()
         self._checks = {"control": options.control, "full_name": plan.full_name, "resolver": self.resolver,
                         "keywords": plan.keywords}
 
@@ -138,6 +144,8 @@ class Scan:
 
     def _keep(self, result: Result) -> None:
         result.derived = result.username in self.plan.derived
+        if result.username.lower() in self._guessed and "name_search" not in result.reasons:
+            require_name(result)
         old = self.before.get((result.username, result.site))
         result = merge(old, result) if self.before else result
         self.results[result.username, result.site] = result
@@ -157,7 +165,8 @@ class Scan:
     async def _search_name(self) -> None:
         total = len({f"{p.name} (name search)" for p in PROVIDERS} - self.options.skip)
         with self.progress.stage(t("Searching by name"), total) as advance:
-            await search_people(self.http, self.plan.full_name, self._keep, advance, self.options.skip)
+            await search_people(self.http, self.plan.full_name, self._keep, advance, self.options.skip,
+                                self.plan.name_queries)
 
     async def _follow_links(self, rounds: int = 2, limit: int = 40) -> None:
         """Check the exact accounts that found profiles list as their own.
@@ -232,6 +241,8 @@ class Scan:
                             old = self.results[result.username, result.site]  # keep the first diagnosis
                             old.reasons.append("browser: " + ", ".join(result.reasons))
                             result = old
+                        elif result.username.lower() in self._guessed:
+                            require_name(result)
                         self.results[result.username, result.site] = result
                         self.store.add(result)
                         if result.status is Status.FOUND:
@@ -255,10 +266,10 @@ def linked_jobs(results: dict, plan: Plan, limit: int = 5) -> Jobs:
         # A name-search hit may be anybody with that name, so only follow
         # profiles found under a username the user gave.
         if result.username.lower() in searched:
-            for link in result.links:
-                if link["username"].lower() not in searched:
-                    names.setdefault(link["username"].lower(), link["username"])
-                    sources[link["username"].lower()].add(result.site)
+            for name in [*(x["username"] for x in result.links), *handles(bio_of(result), result.username)]:
+                if name.lower() not in searched:
+                    names.setdefault(name.lower(), name)
+                    sources[name.lower()].add(result.site)
     sites = [s for s in plan.sites if s.tier == QUICK]
     return [(s, name) for name in [n for k, n in names.items() if len(sources[k]) > 1][:limit]
             for s in sites]

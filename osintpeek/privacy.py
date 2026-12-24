@@ -9,7 +9,7 @@ from .mail import _ADDRESS
 
 _PHONE = re.compile(r"(?<![\w/=.\-])\+?\(?\d[\d ().\-]{7,20}\d(?![\w/])")
 _DROP = {"location", "public id", "avatar", "picture_hash", "joined", "occupation", "company",
-         "first archived", "last archived", "archive", "keywords", "last active"}
+         "first archived", "last archived", "archive", "keywords", "last active", "pages"}
 
 
 def redact_text(text: str) -> str:

@@ -67,10 +67,10 @@ function jobRow(j) {
   const text = [j.total && j.status === 'running' && !j.waiting ? T("{n} of {m} checked", {n: big(j.done), m: big(j.total)}) : '', j.scan ? T("found: {n}", {n: big(j.found)}) : '', j.changes ? T("changes: {n}", {n: j.changes}) : '', j.seconds ? minutes(j.seconds) : '', j.saved ? T("saved") : ''].filter(Boolean).join(' · ');
   let row = old;
   if (old?.mark !== mark) {
-    const info = h('span', {class: 'muted small'}), bar = h('i'), working = j.status === 'running' && !j.waiting;
+    const info = h('span', {class: 'info'}), bar = h('i'), working = j.status === 'running' && !j.waiting;
     row = {mark, info, bar, el: h('div', {class: 'job'},
     h('button', {class: 'link name cut', title: j.title, onclick: act(async () => { follow(j.id); if (j.scan) { table = j.id; mode('results'); } await poll(); drawTable(); })}, h('bdi', {}, j.title)),
-    info, h('span', {class: 'tag ' + j.status}, j.waiting ? T("watching") : STATE()[j.status]),
+    h('span', {class: 'state'}, h('span', {class: 'tag ' + j.status}, j.waiting ? T("watching") : STATE()[j.status]), info), h('div', {class: 'acts'},
     j.status === 'running' && h('button', {onclick: act(async () => { await api('stop', {job: j.id}); toast(T("Stopping. The results so far are kept.")); })}, T("Stop")),
     j.status !== 'running' && j.scan && !j.saved && h('button', {class: 'primary', onclick: act(async () => { const r = await api('save', {job: j.id}); toast(T("Saved") + ': ' + ltr(r.path)); await poll(); if (current === 'saved') show('saved'); })}, T("Save")),
     j.report && h('button', {onclick: () => window.open(`/files/${j.id}/report.html`, '_blank', 'noopener')}, T("Report")),
@@ -78,7 +78,7 @@ function jobRow(j) {
     j.status !== 'running' && h('button', {title: T("Remove from this list"), 'aria-label': T("Remove from this list"), onclick: act(async () => {
       if (j.scan && !j.saved && !await ask(T("Discard this scan?"), T("It has not been saved."), T("Discard"), true)) return;
       await api('close', {job: j.id}); await poll();
-    })}, '×'),
+    })}, '×')),
     working && h('div', {class: 'line' + (j.total ? '' : ' open')}, bar))};
     if (old) bar.style.width = old.bar.style.width;
     rows.set(j.id, row);
@@ -92,10 +92,13 @@ function arrange(box, list) {
   list.forEach((el, i) => { if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null); });
   while (box.children.length > list.length) box.lastChild.remove();
 }
+const roomy = matchMedia('(min-width:1001px)'); roomy.addEventListener('change', () => { if (S) drawJobs(); });
 function drawJobs() {
-  arrange($('#jobs'), [...jobs].reverse().map(jobRow));
+  // The search on the screen stands in the header, others in a list below it
+  const now = jobs.find(j => j.id === watched), first = !roomy.matches || !$('#topjob') ? null : now && !scans[now.id] ? now : jobs.find(j => j.id === table) || now || jobs.at(-1), rest = jobs.filter(j => j !== first);
+  arrange($('#jobs'), rest.reverse().map(jobRow)); if ($('#topjob')) arrange($('#topjob'), first ? [jobRow(first)] : []);
   for (const id of rows.keys()) if (!jobs.some(j => j.id === id)) rows.delete(id);
-  $('#output').hidden = !jobs.length; $('#log').hidden = !watched || !drawJobs.log;
+  $('#log').hidden = !watched || !drawJobs.log; $('#output').hidden = !rest.length && $('#log').hidden;
   $('#logswitch').hidden = !watched; $('#logswitch').setAttribute('aria-pressed', !!drawJobs.log);
 }
 
@@ -109,7 +112,7 @@ function formats(j, x, y) {
 }
 
 // Numbers about one scan
-const scanPick = () => { const ids = Object.keys(scans); return ids.length > 1 && h('select', {'aria-label': T("Scan"), onchange: e => { table = e.target.value; drawTable(); }}, ids.map(i => h('option', {value: i, selected: i === table}, jobs.find(j => j.id === i)?.title || i))); };
+const scanPick = () => { const ids = Object.keys(scans); return ids.length > 1 && h('select', {'aria-label': T("Scan"), onchange: e => { table = e.target.value; drawTable(); drawJobs(); }}, ids.map(i => h('option', {value: i, selected: i === table}, jobs.find(j => j.id === i)?.title || i))); };
 function drawSummary() {
   const box = $('#summaryview'), data = scans[table];
   if (box.hidden) return;
@@ -117,7 +120,7 @@ function drawSummary() {
   const tiles = list => h('div', {class: 'tiles'}, list.map(([l, n]) => h('div', {class: 'tile'}, h('b', {}, n), h('span', {class: 'muted'}, l))));
   const card = (title, ...body) => h('div', {class: 'item'}, h('h3', {}, title), ...body);
   const bars = list => { const top = Math.max(...list.map(c => c.count)); return list.slice(0, 14).map(c => h('button', {class: 'bar', title: `${c.name}: ${c.count}`, onclick: () => { tab('table'); filterTable(c.name); }}, h('span', {class: 'cut'}, c.name), h('span', {}, h('i', {}, '')), h('span', {}, c.count))).map((b, i) => { b.querySelector('i').style.width = list[i].count / top * 100 + '%'; return b; }); };
-  const head = h('div', {class: 'row'}, scanPick() || h('h2', {dir: 'auto'}, jobs.find(j => j.id === table)?.title || ''));
+  const head = h('div', {class: 'row'}, scanPick() || '');
   if (data.kind === 'domain') {
     box.replaceChildren(head, tiles([[T("Subdomains"), data.rows.length], ...data.states.slice(0, 5).map(s => [s.name, s.count])]), h('div', {class: 'cards'},
       Object.keys(data.registration).length ? card(T("Registration"), pairs(data.registration)) : '',
@@ -133,7 +136,8 @@ function drawSummary() {
     o.timeline.length ? card(T("Timeline"), h('ul', {class: 'when'}, o.timeline.map(d => h('li', {}, h('b', {}, d.date), `${d.event} · `, web(d.url, `${d.site}: ${d.username}`))))) : '',
     data.changes.length ? card(T("Changes"), changeList(data.changes.slice(0, 30))) : '',
     data.trail.length ? card(T("How one thing led to another"), ...data.trail.map(s => h('div', {class: 'any'}, h('bdi', {}, s.from), S.language === 'ar' ? ' ← ' : ' → ', h('b', {}, h('bdi', {}, s.to)), h('div', {class: 'muted small'}, s.why + (s.source ? ` (${s.source})` : ''))))) : '',
-    data.owners.length ? card(T("Published under the addresses"), ...data.owners.map(w => h('div', {}, h('b', {dir: 'ltr'}, w.address), h('span', {class: 'muted small'}, ` ${w.source}`), w.names.length ? h('div', {dir: 'auto'}, w.names.join(', ')) : '', pairs(w.facts), w.accounts.map(a => h('div', {class: 'small'}, web(a.url, `${a.site}: ${a.username}`)))))) : '',
+    data.leads.length ? card(T("Leads from the profiles"), h('p', {class: 'muted small'}, T("A profile may name friends or employers, so check each lead.")), ...data.leads.slice(0, 20).map(leadRow)) : '',
+    data.owners.length ? card(T("Published under the addresses"), ...data.owners.map(w => h('div', {}, h('b', {dir: 'ltr'}, w.address), h('span', {class: 'muted small'}, ` ${w.source}`), w.names.length ? h('div', {dir: 'auto'}, w.names.join(', ')) : '', pairs(w.facts), w.accounts.map(a => h('div', {class: 'small'}, web(a.url, `${a.site}: ${a.username}`))), (w.mentions || []).map(m => h('div', {class: 'small'}, web(m.url, m.title)))))) : '',
     o.activity.length ? card(T("Size and activity"), h('div', {class: 'scroll'}, h('table', {class: 'plain'}, h('thead', {}, h('tr', {}, [T("Account"), T("followers"), T("posts"), T("last active")].map(x => h('th', {}, x)))), h('tbody', {}, o.activity.slice(0, 25).map(a => h('tr', {}, h('td', {}, web(a.url, `${a.site}: ${a.username}`)), h('td', {}, big(a.followers)), h('td', {}, big(a.posts)), h('td', {}, a['last active'] || ''))))))) : '',
     data.map.places.length ? card(T("Places"), ...data.map.places.slice(0, 8).map(p => h('div', {}, p.name, ' ', h('span', {class: 'muted small'}, p.accounts.map(a => a.site).join(', ')))), h('button', {onclick: () => show('map')}, T("Show on the map"))) : '',
     data.packages.some(p => p.items.length) ? card(T("Public packages under this username"), ...data.packages.filter(p => p.items.length).map(p => h('p', {class: 'any'}, h('b', {}, `${p.source} (${p.items.length}): `), ...p.items.slice(0, 12).flatMap(i => [web(i.url, i.name), ' '])))) : ''));
@@ -190,7 +194,8 @@ function drawCards() {
   }
   const q = drawCards.parts, levels = new Map(), option = (list, value, all) => [h('option', {value: ''}, all), ...list.map(x => h('option', {value: x, selected: x === value}, x))];
   for (const r of data.rows) { const l = levels.get(r.code) || {name: r.status, n: 0}; l.n++; levels.set(r.code, l); }
-  q.head.replaceChildren(h('div', {class: 'row'}, scanPick() || h('h2', {dir: 'auto'}, job?.title || '')), h('div', {class: 'muted'}, data.kind === 'domain' ? T("Subdomains: {n}", {n: big(data.rows.length)}) : T("Accounts: {n}. The same username does not prove the same person.", {n: big(data.rows.length)})));
+  q.head.replaceChildren(h('div', {class: 'row'}, scanPick() || ''), h('div', {class: 'muted'}, data.kind === 'domain' ? T("Subdomains: {n}", {n: big(data.rows.length)}) : T("Accounts: {n}. The same username does not prove the same person.", {n: big(data.rows.length)})));
+  if (data.map?.places.length) q.head.append(h('button', {class: 'where', onclick: () => show('map')}, icon('map'), `${T("Places in the profiles")}: ${data.map.places.slice(0, 4).map(p => p.name).join(S.language === 'ar' ? '، ' : ', ')}${data.map.places.length > 4 ? ' …' : ''} · ${T("Show on the map")}`));
   q.chips.replaceChildren(...[['', {name: T("all"), n: data.rows.length}], ...levels].map(([k, l]) => h('button', {'aria-pressed': look.level === k, onclick: () => { look.level = k; look.limit = 60; drawCards(); }}, `${l.name} ${big(l.n)}`)));
   const kinds = [...new Set(data.rows.map(r => r.category).filter(Boolean))].sort(), names = data.usernames?.length > 1 ? data.usernames.map(u => u.username) : [];
   if (q.kind.length !== kinds.length + 1) q.kind.replaceChildren(...option(kinds, look.kind, T("All kinds of sites")));
@@ -200,22 +205,32 @@ function drawCards() {
     && (!look.text || [r.name, r.about, r.status, r.category || '', ...(r.keywords || []), ...Object.values(r.details)].join(' ').toLowerCase().includes(look.text)));
   arrange(q.grid, list.slice(0, look.limit).map(cardOf));
   for (const id of graph.selected) shown.get(id)?.el.classList.add('on');
-  q.rest.replaceChildren(...list.length > look.limit ? [h('button', {class: 'go', onclick: () => { look.limit += 120; drawCards(); }}, T("Show more ({n})", {n: big(list.length - look.limit)}))]
+  q.rest.replaceChildren(...list.length > look.limit ? [h('button', {class: 'go morebar', onclick: () => { look.limit += 120; drawCards(); }}, T("Show more ({n})", {n: big(list.length - look.limit)}))]
     : list.length ? [] : [busy && !data.rows.length ? blank('wait', T("Searching…"), T("Accounts appear here as soon as they are found.")) : blank('search', T("Nothing found"), data.rows.length ? T("No result matches this filter.") : T("Try another spelling, or a wider search."))]);
+  if (data.noise?.length) q.rest.append(h('details', {class: 'more noise', open: look.noise, ontoggle: e => { look.noise = e.target.open; }}, h('summary', {}, T("Filtered out as noise: {n}", {n: big(data.noise.length)})),
+    h('p', {class: 'muted small'}, T("Parked domains, empty pages, login forms, “not found” pages, and in a search by name the guessed usernames whose page does not show the whole name.")), data.noise.map(x => h('div', {class: 'small'}, web(x.url, x.name), h('span', {class: 'muted'}, ` · ${x.why}`)))));
   if (data.kind === 'people') act(faces)(table);
 }
 // Pictures for the visible cards. They stay in memory, like those of the page "Profile pictures".
+function faceKeys(job) {
+  const mark = `${job} ${scans[job]?.rows.length}`;
+  if (faceKeys.mark !== mark) { faceKeys.mark = mark; faceKeys.list = api('previews', undefined, {job}).then(list => new Map(list.filter(a => a.picture).map(a => [`account:${a.site}: ${a.username}`.toLowerCase(), a.key])), e => { faceKeys.mark = ''; throw e; }); }
+  return faceKeys.list;
+}
+const asked = new Map(); // pictures on their way
+async function faceUrl(job, id) { // the address of an account's picture in memory, or ''
+  const key = (await faceKeys(job)).get(id), name = `${job}/${key}`; if (!key) return '';
+  if (shots.has(name)) return shots.get(name);
+  if (!asked.has(name)) asked.set(name, fetch(`/preview/${name}`).then(async r => { const url = r.status === 200 ? URL.createObjectURL(await r.blob()) : ''; shots.set(name, url); return url; }).finally(() => asked.delete(name)));
+  return asked.get(name);
+}
 async function faces(job) {
-  const mark = `${job} ${scans[job].rows.length}`;
-  if (faces.mark !== mark) { faces.mark = mark; const list = await api('previews', undefined, {job}); if (faces.mark !== mark) return; faces.keys = new Map(list.filter(a => a.picture).map(a => [`account:${a.site}: ${a.username}`.toLowerCase(), a.key])); }
-  if (!faces.keys) return;
-  const wanted = [...shown.entries()].filter(([id, c]) => c.el.isConnected && !c.asked && faces.keys.has(id));
+  const keys = await faceKeys(job), wanted = [...shown.entries()].filter(([id, c]) => c.el.isConnected && !c.asked && keys.has(id));
   for (const [, c] of wanted) c.asked = true;
   const one = async () => {
     for (let next = wanted.shift(); next; next = wanted.shift()) {
-      const [id, c] = next, name = `${job}/${faces.keys.get(id)}`;
-      try { if (!shots.has(name)) { const r = await fetch(`/preview/${name}`); shots.set(name, r.status === 200 ? URL.createObjectURL(await r.blob()) : ''); } } catch { return; }
-      const url = shots.get(name), letter = [...c.face.childNodes];
+      const [id, c] = next, letter = [...c.face.childNodes]; let url;
+      try { url = await faceUrl(job, id); } catch { return; }
       if (url) c.face.replaceChildren(h('img', {src: url, alt: '', onerror: () => c.face.replaceChildren(...letter)}));
     }
   };
@@ -226,7 +241,7 @@ async function faces(job) {
 const ENDS = 'com|net|org|io|dev|app|info|edu|gov|me|co|ai|tv|xyz|online|site|store|tech|sa|ae|eg|iq|jo|kw|qa|bh|om|ye|sy|lb|ps|ma|dz|tn|ly|sd|tr|ir|de|fr|es|it|nl|be|ch|at|uk|ie|us|ca|mx|br|ar|ru|ua|pl|cz|se|no|fi|dk|pt|gr|in|cn|jp|kr|au|nz|za|eu';
 function guess(text) {
   text = text.trim();
-  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) return 'chain';
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) return 'email';
   if (/^https?:\/\/[^/]+\/./i.test(text)) return 'profile';
   if (/^\+?[\d\s().-]{7,}$/.test(text) && text.replace(/\D/g, '').length >= 7) return 'phone';
   if (new RegExp(`^(https?://)?([a-z0-9-]+\\.)+(${ENDS})/?$`, 'i').test(text)) return 'subdomains';
@@ -234,20 +249,21 @@ function guess(text) {
 }
 function drawHome() {
   const values = drafts.home = {text: '', depth: 'quick', ...drafts.home}, pills = h('div', {class: 'pills', role: 'group', 'aria-label': T("What are you looking for?")}), what = h('p', {class: 'what'}), seg = h('div', {role: 'group', 'aria-label': T("How widely to search")});
-  const KINDS = [['username', 'username', T("Username"), T("Finds the accounts that use this username.")], ['name', 'person', T("Full name"), T("Finds profiles that show this name.")], ['chain', 'email', T("E-mail"), T("Finds what its owner publishes, and accounts that belong to it.")],
+  const KINDS = [['username', 'username', T("Username"), T("Finds the accounts that use this username.")], ['name', 'person', T("Full name"), T("Finds profiles that show this name.")], ['email', 'email', T("E-mail"), T("Searches for the whole address: accounts, names and pages that show exactly it.")],
     ['phone', 'phone', T("Phone number"), T("Shows the country and the kind of number, without asking anybody.")], ['subdomains', 'domain', T("Domain"), T("Finds subdomains and registration in public records.")], ['profile', 'page', T("Profile page"), T("Reads one page and the accounts it links to.")]];
   const kind = () => values.kind || guess(values.text);
   const draw = () => {
     pills.replaceChildren(...KINDS.map(([k, i, l]) => h('button', {type: 'button', 'aria-pressed': k === kind(), onclick: () => { values.kind = k; draw(); input.focus(); }}, icon(i), l)));
     what.textContent = KINDS.find(x => x[0] === kind())[3];
-    seg.hidden = !['username', 'name', 'chain'].includes(kind());
+    seg.hidden = !['username', 'name'].includes(kind());
     seg.replaceChildren(segments(DEPTH(), values.depth, k => { values.depth = k; draw(); seg.querySelector(`[data-value=${k}]`).focus(); }), h('div', {class: 'muted small'}, DEPTH().find(o => o[0] === values.depth)[2]));
   };
   const input = h('input', {id: 'ask', type: 'text', value: values.text, dir: 'auto', autocomplete: 'off', spellcheck: false, maxLength: 2000, placeholder: T("Username, name, e-mail, number or domain"), 'aria-label': T("What are you looking for?"), oninput: e => { values.text = e.target.value; values.kind = null; draw(); }});
   const start = e => {
     e.preventDefault(); const text = values.text.trim(), k = kind(); if (!text) { input.focus(); return; }
     values.text = ''; values.kind = null;
-    show(k, {username: {usernames: text, depth: values.depth}, name: {name: text, depth: values.depth}, chain: {usernames: text, depth: values.depth}, phone: {number: text}, subdomains: {domain: text}, profile: {url: text}}[k], true);
+    if (k === 'email') { checkMail(text); return; }
+    show(k, {username: {usernames: text, depth: values.depth}, name: {name: text, depth: values.depth}, phone: {number: text}, subdomains: {domain: text}, profile: {url: text}}[k], true);
   };
   const tile = (id, i, title, text) => h('button', {onclick: () => show(id)}, h('span', {class: 'badge'}, icon(i)), h('span', {}, h('b', {}, title), h('span', {class: 'muted small'}, text)));
   const recent = h('div', {class: 'tilesgrid'}), list = () => recent.replaceChildren(...S.saved.slice(0, 6).map(s => h('div', {class: 'savedtile'}, h('button', {onclick: act(() => openSaved(s.folder))}, h('span', {class: 'badge'}, icon(s.kind === 'domain' ? 'domain' : 'person')), h('span', {}, h('b', {class: 'cut', dir: 'auto'}, s.title), h('span', {class: 'muted small'}, h('bdi', {dir: 'ltr'}, s.date)))),
@@ -290,11 +306,17 @@ function drawTable() {
     data.changes.length ? h('div', {class: 'filterbar'}, h('div', {class: 'grow'}, h('h3', {}, T("Changes")), changeList(data.changes))) : '');
   fill();
 }
+function markTab() { // the line under the open tab slides to it
+  const on = $('#tabs [aria-selected=true]'), mark = $('#tabs .mark'); if (!on || !mark || !on.offsetWidth) return;
+  mark.style.width = on.offsetWidth + 'px'; mark.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+new ResizeObserver(markTab).observe($('#tabs'));
 function tab(name, stay) { // stay: only prepares the view, without leaving the current page
   document.body.dataset.tab = name;
   if (!stay && ['home', 'tool'].includes(document.body.dataset.mode)) mode('results');
   for (const b of document.querySelectorAll('#tabs [role=tab]')) b.setAttribute('aria-selected', b.dataset.tab === name);
   for (const v of ['cards', 'graph', 'table', 'summary', 'map']) $(`#${v}view`).hidden = name !== v;
+  markTab();
   if (name === 'graph') graph.resize(); else drawTable();
 }
 
@@ -319,6 +341,7 @@ function details(nodes = []) {
     n.note ? h('p', {}, n.note) : '', n.comment ? h('p', {class: 'item any', dir: 'auto'}, n.comment) : '', r?.keywords?.length ? h('p', {}, r.keywords.map(k => h('span', {class: 'tag confirmed'}, k))) : '', r?.archive ? h('p', {}, web(r.archive, T("archived copy"))) : '', n.url ? h('p', {class: 'small any', dir: 'ltr'}, n.url) : '',
     h('div', {class: 'actions'}, transforms(n).map(([i, l, f]) => h('button', {onclick: f}, icon(i), l)), h('button', {onclick: () => writeNote([n.id])}, icon('note'), T("Write a note")), h('button', {onclick: () => copy(plain(n))}, icon('copy'), T("Copy")), h('button', {class: 'danger', onclick: () => graph.remove([n.id])}, icon('trash'), T("Remove from the graph"))),
     r ? h('dl', {}, Object.entries(r.details).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {dir: 'auto'}, v)])) : '',
+    r?.leads?.length ? h('h3', {}, T("Leads from this profile")) : '', ...(r?.leads || []).map(leadRow),
     r?.why ? h('h3', {}, n.type === 'domain' ? T("Sources") : T("Evidence")) : '', r?.why ? h('p', {class: 'small muted'}, r.why) : '',
     near.length ? h('h3', {}, `${T("Links")} (${near.length})`) : '', ...near.sort((a, b) => b.weight - a.weight).slice(0, 80).map(e => h('div', {class: 'row'}, link(graph.nodes.get(e.source === n.id ? e.target : e.source), `${e.label || edgeName(e.type)} · ${e.weight}`), h('button', {class: 'link', title: T("Remove this link"), 'aria-label': T("Remove this link"), onclick: () => graph.unlink(e)}, '×'))));
 }

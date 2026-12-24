@@ -81,7 +81,7 @@ def trim_qt(folder: Path) -> None:
         if sub.name not in PLUGINS:
             shutil.rmtree(sub)
     for file in folder.glob("translations/*.qm"):
-        if not re.fullmatch(r"qt(base)?_(ar|en|fr|es)\.qm", file.name):
+        if not re.fullmatch(r"qt(base)?_(ar|en|fr|es|de|pt_BR|ru|zh_CN|zh_TW|ja|ko)\.qm", file.name):
             file.unlink()
     for file in folder.rglob("*debug*"):  # the developer tools of the browser, among others
         if file.is_file() and file.suffix in (".pak", ".bin", ".dat"):

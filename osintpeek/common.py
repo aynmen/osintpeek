@@ -145,7 +145,8 @@ def choose_language() -> str:
         console.print(f"  {number}. {LANGUAGES[code]}", highlight=False)
     while True:
         answer = input("> ").strip().lower()
-        if answer in codes:
-            return answer
+        named = next((code for code in codes if code.lower() == answer), None)
+        if named:
+            return named
         if answer.isdecimal() and 1 <= int(answer) <= len(codes):
             return codes[int(answer) - 1]

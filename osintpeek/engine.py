@@ -16,9 +16,11 @@ from typing import Protocol
 from .extract import extract_profile, is_generic_name
 from .links import LinkResolver, lists_many_people
 from .models import Confidence, Response, Result, Status
-from .names import mentions_name
+from .names import shows_name
 from .net import FetchError
+from .noise import filter_noise
 from .photos import for_children
+from .pivots import stated_links
 from .sites import Site
 from .verifier import (
     apply_control,
@@ -129,6 +131,7 @@ class Scanner:
                         result = await self._look_again(site, result)
                 else:
                     result = without_control(result)
+            result = filter_noise(result, response)
             if result.status is Status.FOUND:
                 await self._read_profile(site, result, response)
         except FetchError as exc:
@@ -181,11 +184,15 @@ class Scanner:
                 result.metadata["avatar"] = profile.avatar
             for key, value in profile.facts.items():
                 result.facts.setdefault(key, value)
-            urls += profile.links
+            urls += [*profile.links, *stated_links(profile.facts.get("bio", ""))]
             own += profile.me
         if self._resolver:
             result.links = [x for x in self._resolver.resolve(urls, site)
                             if (x["site"], x["username"].lower()) != (site.name, name.lower())]
+            if not for_children(site.name):
+                accounts = {(x["site"], x["username"].lower()) for x in result.links} | {(site.name, name.lower())}
+                result.pages = [u for u in dict.fromkeys(urls) if not any(
+                    (s.name, n.lower()) in accounts for n, s in self._resolver.candidates(u))][:10]
             website = next(filter(self._resolver.is_personal_site, own), None)
             if website:
                 result.facts.setdefault("website", website)
@@ -193,9 +200,8 @@ class Scanner:
             seen = "\n".join(visible_text(p.text) for p in pages)
             result.keywords = [k for k, pattern in self._keywords.items() if pattern.search(seen)]
         if self._full_name:
-            text = " ".join([*result.facts.values(),
-                             *(v for k, v in result.metadata.items() if k != "avatar")])
-            result.name_match = mentions_name(self._full_name, text)
+            result.name_match = shows_name(self._full_name, [
+                *result.facts.values(), *(v for k, v in result.metadata.items() if k != "avatar")])
 
     async def _control(self, site: Site, like: str) -> tuple[str, Response] | None:
         """The site's answer for a nonexistent user; fetched once per scan."""

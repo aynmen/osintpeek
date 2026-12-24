@@ -7,7 +7,7 @@ import asyncio
 import httpx
 from rich.markup import escape
 
-from . import common
+from . import common, dorks
 from .common import UsageError, console
 from .i18n import failure, t
 from .mail import BAD, OK, check_address
@@ -60,12 +60,14 @@ def print_owner(owner: Owner) -> None:
             line(f"{t(key)}: {value}")
         for a in finding.accounts:
             line(f"{a['site']}: {a['url']}")
+        for m in finding.mentions:
+            line(f"{m['title']}: {m['url']}")
     if not owner.found:
         line(t("Nothing public was found under this address."))
     for source, why in owner.failed.items():
         line(f"{source}: {t(why)}")
-    if owner.guesses:
-        line(t("Usernames to try: {names}", names=", ".join(owner.guesses)))
+    if owner.empty:
+        line(f"{t('Searched without a match')}: {', '.join(owner.empty)}")
 
 
 def cmd_phone(args) -> int:
@@ -85,7 +87,21 @@ def cmd_phone(args) -> int:
 
 
 def cmd_links(args) -> int:
-    print_links(search_links([" ".join(args.text)]))
+    values = {"target": " ".join(args.text), **{k: getattr(args, k) for k in dorks.FIELDS[1:]}}
+    if args.template:
+        try:
+            query, links = dorks.search(args.template, values)
+        except ValueError as exc:
+            raise UsageError(str(exc)) from exc
+        print_links({query: links})
+        return 0
+    print_links(search_links([values["target"]]))
+    if args.templates or any(values[k] for k in dorks.FIELDS[1:]):
+        for entry in dorks.templates():
+            needed = [k for k in ("domain", "platform") if f"site:{{{k}}}" in entry["template"]]
+            if all(values[k] for k in needed):
+                query, links = dorks.search(entry["template"], values)
+                print_links({f"{entry['name']}: {query}": links})
     return 0
 
 

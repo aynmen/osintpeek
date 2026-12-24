@@ -66,7 +66,8 @@ def member(port, app):
 FORMS = {
     "username": {"usernames": "alice bob،carol", "depth": "full", "variants": True, "deep": True,
                  "compare_photos": True, "browser": True, "strict": True, "no_branch": True,
-                 "only": "GitHub,GitLab", "exclude": "Reddit"},
+                 "only": "GitHub,GitLab", "exclude": "Reddit",
+                 "smart": True, "year": "1990"},
     "name": {"name": "Alice Doe", "name_only": True, "depth": "normal"},
     "subdomains": {"domain": "https://Example.com/x", "username": "alice"},
     "probe": {"domain": "example.com", "authorized": True, "screenshots": True, "scope": "a.example.com"},

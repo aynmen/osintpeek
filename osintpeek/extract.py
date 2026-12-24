@@ -226,6 +226,10 @@ def _add(profile: Profile, name: str, value: str, username: str) -> None:
         return
     if name == "joined":
         value = _date(value)
+    elif name == "location":
+        from .places import tidy_location
+
+        value = tidy_location(value)
     elif name == "website":
         if re.fullmatch(r"[\w\-]+(\.[\w\-]+)+(/\S*)?", value):
             value = "https://" + value

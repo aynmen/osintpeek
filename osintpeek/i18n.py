@@ -14,9 +14,15 @@ from pathlib import Path
 
 from .files import config_dir, write_file
 
-LANGUAGES = {"ar": "العربية", "en": "English", "fr": "Français", "es": "Español"}
-_YES = {"ar": ("نعم", "ن"), "en": ("y", "yes"), "fr": ("o", "oui"), "es": ("s", "si", "sí")}
-_NO = {"ar": ("لا", "ل"), "en": ("n", "no"), "fr": ("n", "non"), "es": ("n", "no")}
+LANGUAGES = {"en": "English", "ar": "العربية", "es": "Español", "fr": "Français", "de": "Deutsch",
+             "pt": "Português", "ru": "Русский", "zh-Hans": "简体中文", "zh-Hant": "繁體中文",
+             "ja": "日本語", "ko": "한국어"}
+_YES = {"en": ("y", "yes"), "ar": ("نعم", "ن"), "es": ("s", "si", "sí"), "fr": ("o", "oui"), "de": ("j", "ja"),
+        "pt": ("s", "sim"), "ru": ("д", "да"), "zh-Hans": ("是",), "zh-Hant": ("是",),
+        "ja": ("はい",), "ko": ("예", "네")}
+_NO = {"en": ("n", "no"), "ar": ("لا", "ل"), "es": ("n", "no"), "fr": ("n", "non"), "de": ("n", "nein"),
+       "pt": ("n", "não", "nao"), "ru": ("н", "нет"), "zh-Hans": ("否",), "zh-Hant": ("否",),
+       "ja": ("いいえ",), "ko": ("아니요", "아니오")}
 _current = "en"
 _table: dict[str, str] = {}
 
@@ -84,8 +90,10 @@ def interface_language() -> str:
 
 
 def system_language() -> str:
-    code = (os.environ.get("LC_ALL") or os.environ.get("LANG") or "en")[:2].lower()
-    return code if code in LANGUAGES else "en"
+    name = (os.environ.get("LC_ALL") or os.environ.get("LANG") or "en").lower()
+    if name.startswith("zh"):
+        return "zh-Hant" if re.match(r"zh[_-](tw|hk|mo|hant)", name) else "zh-Hans"
+    return name[:2] if name[:2] in LANGUAGES else "en"
 
 
 def reason(code: str) -> str:

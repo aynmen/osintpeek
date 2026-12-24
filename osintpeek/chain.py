@@ -29,7 +29,6 @@ class Chain:
     emails: list[str]                    # typed or already asked about
     steps: list[dict] = field(default_factory=list)
     owners: list[dict] = field(default_factory=list)
-    guessed: set[str] = field(default_factory=set)  # names that only the spelling of an address suggests
 
     def _knows(self, name: str) -> bool:
         return name.lower() in {u.lower() for u in self.usernames}
@@ -42,7 +41,8 @@ class Chain:
         names, accounts = [], []
         for source, finding in owner.found.items():
             self.owners.append({"address": owner.address, "source": source, "names": finding.names,
-                                "accounts": finding.accounts, "facts": finding.facts})
+                                "accounts": finding.accounts, "facts": finding.facts,
+                                **({"mentions": finding.mentions} if finding.mentions else {})})
             for a in finding.accounts:
                 for hit in resolver.resolve([a["url"]], _SOURCE):
                     accounts.append((resolver.sites[hit["site"]], hit["username"], f"{source}: {owner.address}"))
@@ -51,19 +51,13 @@ class Chain:
                         self.usernames.append(name)
                         names.append(name)
                         self._step(owner.address, name, "published with the address", source)
-        if not accounts and owner.guesses and not self._knows(owner.guesses[0]):
-            name = owner.guesses[0]
-            self.usernames.append(name)
-            self.guessed.add(name.lower())
-            names.append(name)
-            self._step(owner.address, name, "guess from the spelling of the address")
         return names, accounts
 
     def _trusted(self, results: list[Result]) -> list[Result]:
         """Confirmed accounts of the names followed so far. When evidence links some of them,
         the others may be namesakes and lead nowhere."""
         own = [r for r in results if r.confidence is Confidence.CONFIRMED and self._knows(r.username)
-               and r.username.lower() not in self.guessed and "name_search" not in r.reasons]
+               and "name_search" not in r.reasons]
         groups = group_accounts(own)
         if not groups:
             return own

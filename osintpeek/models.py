@@ -57,11 +57,14 @@ class Result:
     picture_hash: str = ""      # hexadecimal, see pictures.py
     keywords: list[str] = field(default_factory=list)  # --keywords that the page contains
     found_via: str = ""  # the profile whose link led here
+    pages: list[str] = field(default_factory=list)  # links of the owner that lead to no known site
 
     def to_dict(self) -> dict:
         data = asdict(self)
         data["status"] = self.status.value
         data["confidence"] = self.confidence.value if self.confidence else None
+        if not self.pages:  # reports and saved scans look as before where there is nothing to add
+            del data["pages"]
         return data
 
     @classmethod

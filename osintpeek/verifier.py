@@ -16,7 +16,7 @@ from html.parser import HTMLParser
 from urllib.parse import unquote
 
 from .models import Confidence, Response, Result, Status
-from .names import mentions_name
+from .names import shows_name
 from .sites import Site
 from .urls import join, split
 
@@ -86,7 +86,7 @@ class _PageParser(HTMLParser):
                 self.h1 += data
 
 
-def _parse_page(text: str) -> _PageParser:
+def page_facts(text: str) -> _PageParser:
     parser = _PageParser()
     try:
         parser.feed(text[:400_000])
@@ -127,7 +127,7 @@ def extract_metadata(response: Response) -> dict[str, str]:
                "description": _first_string(profile, _BIO_KEYS),
                "avatar": _first_string(profile, _AVATAR_KEYS)}
     elif "<" in text:
-        page = _parse_page(text)
+        page = page_facts(text)
         raw = {"title": page.title or page.meta.get("og:title", ""),
                "name": page.meta.get("og:title", ""),
                "description": page.meta.get("og:description") or page.meta.get("description", ""),
@@ -285,7 +285,7 @@ def verify(site: Site, username: str, response: Response, full_name: str | None 
     result.metadata = extract_metadata(response)
     is_html = lowered.lstrip()[:1] == "<"
     if is_html:
-        page = _parse_page(body)
+        page = page_facts(body)
         if not present and SOFT_404.search(f"{page.title}\n{page.h1}"):
             add(-40, "soft_404_heading")
         # Not og:url/canonical: many sites echo the requested URL even on errors.
@@ -298,8 +298,7 @@ def verify(site: Site, username: str, response: Response, full_name: str | None 
         result.reasons.append("username_not_in_page")
 
     if full_name:
-        text = " ".join(v for k, v in result.metadata.items() if k != "avatar")
-        result.name_match = mentions_name(full_name, text)
+        result.name_match = shows_name(full_name, [v for k, v in result.metadata.items() if k != "avatar"])
     _set_score(result, score)
     return result
 
@@ -380,7 +379,7 @@ def apply_control(
         if "username_on_page" not in result.reasons:
             _set_score(result, min(result.score, PROBABLE_AT - 1))
     elif _same_page(response, result.username, control, control_name):
-        page = _parse_page(response.text)
+        page = page_facts(response.text)
         if page.scripts and page.text_length < 400:
             # An empty application shell: the content only exists after JavaScript.
             result.status, result.confidence, result.score = Status.NEEDS_BROWSER, None, 0

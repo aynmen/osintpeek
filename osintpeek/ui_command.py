@@ -8,7 +8,7 @@ from pathlib import Path
 from . import setup
 from .domains import clean_domain
 from .i18n import t
-from .names import read_names
+from .names import normalise, read_names
 from .sites import DEPTHS
 
 CHECK_SITES = 300  # in one daily test
@@ -60,6 +60,12 @@ def build_command(feature: str, params: dict, folder: Path, people: Path | None 
         for key in ("only", "exclude", "country", "category", "keywords"):
             if field(params, key):
                 argv.append(f"--{key}={field(params, key)}")
+        if params.get("smart") is True and feature in ("username", "name"):
+            argv.append("--smart")
+            year = field(params, "year")
+            if year and not re.fullmatch(r"(19|20)\d\d", normalise(year)):
+                raise BadRequest(t("Write the year with four digits"))
+            argv += [f"--year={normalise(year)}"] if year else []
         if feature == "name":
             title = field(params, "name", t("Enter a full name"))
             return title, [*argv, f"--name={title}", *flags("name_only")]

@@ -44,9 +44,12 @@ from .names import (
     normalise,
     permute,
     read_names,
+    script,
     separator_variants,
+    split_name,
 )
 from .net import first
+from .noise import is_noise
 from .notify import notify
 from .overview import by_username
 from .people import manual_links, username_links
@@ -61,6 +64,7 @@ from .sites import (
     user_sites_dir,
 )
 from .store import DONE, Store
+from .variations import LIMIT, TOTAL, name_queries, name_variations, native_queries, username_variations
 
 
 def _few(names: list[str], limit: int = 8) -> str:
@@ -96,7 +100,7 @@ def _load_plan(args) -> Plan:
     return Plan(usernames, full_name,
                 [s for s in database if s.name in wanted and s.name.lower() not in excluded],
                 files, builtin, run.get("derived", []), run.get("keywords", []),
-                run.get("emails", []), run.get("chain", 0))
+                run.get("emails", []), run.get("chain", 0), run.get("name_queries", []))
 
 
 def _new_plan(args) -> Plan:
@@ -122,9 +126,11 @@ def _new_plan(args) -> Plan:
                                          names=escape(_few(bad))) + "[/]", highlight=False)
     if full_name:
         variants = generate_usernames(full_name, args.max_variants)
-        if not variants:
+        if not split_name(full_name):
             raise UsageError(t("cannot generate usernames from that name"))
-        variants = [] if args.name_only else variants
+        # A name is searched in the language in which it was typed. Usernames in Latin letters
+        # would be a translation, so other scripts need --smart.
+        variants = [] if args.name_only or script(full_name) != "LATIN" and not args.smart else variants
     emails = list(dict.fromkeys(n.strip() for n in raw if find_addresses(n.strip()) == [n.strip()]))
     raw = [n for n in raw if n.strip() not in emails]
     typed = _clean_usernames([v for n in raw for v in expand_wildcard(n)])
@@ -135,6 +141,14 @@ def _new_plan(args) -> Plan:
         typed = []
     if args.variants:
         variants += [v for u in typed for v in separator_variants(u)[1:]]
+    queries = (name_queries if args.smart else native_queries)(full_name) if full_name else []
+    if args.smart:
+        room = max(2, min(LIMIT, TOTAL // max(1, len(typed))))
+        smart = [v for u in typed for v in username_variations(u, args.year or "", room)]
+        if full_name:
+            smart += [] if args.name_only else name_variations(full_name, args.year or "")
+        known = {n.casefold() for n in (*typed, *variants)}
+        variants += [v for v in smart if v.casefold() not in known][:TOTAL]
     usernames = _clean_usernames([*typed, *variants])
     if not usernames and not full_name and not emails:
         raise UsageError(t("give at least one username, --file or --name"))
@@ -151,7 +165,7 @@ def _new_plan(args) -> Plan:
     return Plan(usernames, full_name, pick_sites(args),
                 [str(p.resolve()) for p in args.sites], not args.no_builtin,
                 [u for u in usernames if u not in typed], args.keywords,
-                emails, args.chain or bool(emails) * 1)
+                emails, args.chain or bool(emails) * 1, queries)
 
 
 def cmd_search(args) -> int:
@@ -262,6 +276,9 @@ def _search(args, recheck: bool = False) -> int:
     identities(ordered, meta["identities"])
     print_indicators(meta["indicators"])
     summary(ordered, links)
+    noise = sum(map(is_noise, results.values()))
+    if noise:
+        console.print(t("Filtered out, because the page says nothing about a person: {n}", n=noise))
     if len(typed) > 1:
         print_usernames(by_username(typed, list(results.values())))
     if args.strict:

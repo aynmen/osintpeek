@@ -16,7 +16,7 @@ function deviceColours(d) {
   const [bg, surface] = light(d.window) < light(d.base) ? [d.window, d.base] : [d.base, d.window], dark = light(surface) < 0.18;
   const raised = dark ? blend(surface, '#ffffff', 0.05) : surface, text = readable(d.text, raised, 7), accent = readable(d.accent, raised, 4.5);
   return [dark, {bg, surface, raised, sunk: blend(bg, surface, 0.4), line: blend(surface, text, 0.17), text, muted: readable(blend(text, surface, 0.32), raised, 4.5), grid: blend(bg, text, 0.06), edge: blend(bg, text, 0.42),
-    accent, 'accent-strong': blend(accent, poles(raised), 0.18), 'on-accent': contrast(d.onAccent, accent) >= 4.5 ? d.onAccent : poles(accent), 'accent-soft': blend(surface, accent, 0.16)}];
+    accent, cta: accent, 'cta-strong': blend(accent, poles(raised), 0.18), hover: blend(raised, text, 0.06), 'accent-strong': blend(accent, poles(raised), 0.18), 'on-accent': contrast(d.onAccent, accent) >= 4.5 ? d.onAccent : poles(accent), 'accent-soft': blend(surface, accent, 0.16)}];
 }
 let theme = null; // null: the same as the device
 function setTheme(name) {
@@ -76,7 +76,7 @@ function recall() {
 
 function build() {
   document.documentElement.lang = S.language; document.documentElement.dir = S.language === 'ar' ? 'rtl' : 'ltr';
-  $('#top').replaceChildren(h('button', {id: 'menubutton', class: 'icon', title: T("Menu"), 'aria-label': T("Menu"), onclick: () => document.body.classList.toggle('nav')}, icon('bars')), h('b', {}, 'OsintPeek'), h('span', {class: 'muted small'}, S.version), h('span', {class: 'grow'}),
+  $('#top').replaceChildren(h('button', {id: 'menubutton', class: 'icon', title: T("Menu"), 'aria-label': T("Menu"), onclick: () => document.body.classList.toggle('nav')}, icon('bars')), h('b', {}, 'OsintPeek'), h('bdi', {class: 'version', dir: 'ltr'}, 'v' + S.version), h('div', {id: 'topjob'}),
     h('input', {class: 'graphonly', type: 'search', placeholder: T("Find in the graph"), 'aria-label': T("Find in the graph"), onkeydown: e => {
       if (e.key !== 'Enter' || !e.target.value) return;
       const q = e.target.value.toLowerCase(), all = [...graph.nodes.values()].filter(n => n.label.toLowerCase().includes(q));
@@ -91,7 +91,7 @@ function build() {
   $('#features').replaceChildren(h('button', {class: 'new', 'data-page': 'home', onclick: () => show('home')}, icon('plus'), h('span', {}, T("New search"))),
     entry({id: 'results', icon: 'grid', name: T("Current results"), open: () => mode('results')}), group(people, true, group(more, false)), group(results, true), group(domains, false), group(settings, false));
   $('#add').replaceChildren(...['username', 'person', 'domain', 'email'].map(k => h('button', {draggable: true, title: `${T("Add: {type}", {type: typeName(k)})}. ${T("Click, or drag onto the graph")}`, ondragstart: e => e.dataTransfer.setData('text/x-entity', k), onclick: () => addEntity(k)}, h('span', {class: `t-icon t-${k}`}, icon(k)), h('span', {}, typeName(k)))));
-  $('#tabs').replaceChildren(...[['cards', T("Results")], ['summary', T("Summary")], ['graph', T("Graph")], ['map', T("Map")], ['table', T("Table")]].map(([k, l]) => h('button', {role: 'tab', 'data-tab': k, onclick: () => tab(k)}, l)), h('span', {class: 'grow'}), h('button', {id: 'logswitch', class: 'small', hidden: true, onclick: () => { drawJobs.log = !drawJobs.log; drawJobs(); }}, T("Technical log")));
+  $('#tabs').replaceChildren(...[['cards', T("Results")], ['summary', T("Summary")], ['graph', T("Graph")], ['map', T("Map")], ['table', T("Table")]].map(([k, l]) => h('button', {role: 'tab', 'data-tab': k, onclick: () => tab(k)}, l)), h('span', {class: 'grow'}), h('button', {id: 'logswitch', class: 'small', hidden: true, onclick: () => { drawJobs.log = !drawJobs.log; drawJobs(); }}, T("Technical log")), h('i', {class: 'mark'}));
   const tool = (i, l, f) => h('button', {title: l, 'aria-label': l, onclick: f}, icon(i)), layout = k => () => { graph.layout = k; graph.arrange(true); };
   $('#tools').replaceChildren(tool('plus', T("Zoom in"), () => graph.zoom(1.25)), tool('minus', T("Zoom out"), () => graph.zoom(0.8)), tool('fit', T("Show everything"), () => graph.fit()),
     tool('organic', T("Free layout"), layout('organic')), tool('circle', T("Circles"), layout('circle')), tool('tree', T("Rows"), layout('tree')),
