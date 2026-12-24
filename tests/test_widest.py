@@ -21,7 +21,6 @@ from osintpeek.sites import (
     load_widest,
     select_sites,
     widest_site,
-    with_widest,
 )
 from osintpeek.verifier import verify
 
@@ -42,11 +41,12 @@ def test_the_other_searches_do_not_see_the_small_servers():
     assert len(wide) == len(select_sites(sites)) + sum(not s.nsfw for s in small)
 
 
-def test_usual_sites_at_ucoz_take_turns_only_there():
-    usual = [Site(name="a", url="https://a.ucoz.ru/index/8-0-{username}"), Site(name="b", url="https://b.x/{username}")]
-    wide = with_widest(usual)[:2]
-    assert wide[0].crowded and not wide[1].crowded
-    assert not any(s.crowded for s in usual)
+def test_usual_sites_at_ucoz_take_turns(tmp_path):
+    own = tmp_path / "own.json"
+    own.write_text(json.dumps([{"name": "Aa", "url": "https://a.ucoz.example/index/8-0-{username}"},
+                               {"name": "Bb", "url": "https://b.example/{username}"}]))
+    crowded, single = load_sites([own], builtin=False)
+    assert crowded.crowded and not single.crowded
 
 
 def test_no_server_twice():

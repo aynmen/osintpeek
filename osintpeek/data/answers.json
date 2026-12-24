@@ -1,0 +1,123 @@
+[
+ {
+  "match": "search.php?author=",
+  "software": "phpBB",
+  "absent_text": [
+   "No suitable matches were found",
+   "Es wurden keine passenden Ergebnisse gefunden",
+   "Aucun sujet ou message ne correspond",
+   "Aucun résultat ne correspond",
+   "Aucun résultat approprié",
+   "Nie znaleziono elementów spełniających",
+   "Wyszukiwarka nic nie znalazła",
+   "Nessun argomento o messaggio con questo criterio",
+   "No se encontraron coincidencias",
+   "Ei löytynyt.",
+   "Sopivia osumia ei löytynyt",
+   "Nebyly nalezeny žádné vhodné výsledky",
+   "Nenalezeny žádné vhodné výsledky",
+   "Nu a fost găsit niciun rezultat",
+   "Inga träffar hittades",
+   "Nincs a keresési feltételeknek megfelelő",
+   "Тем або повідомлень, які відповідають вашому запиту, не знайдено",
+   "Подходящих тем или сообщений не найдено",
+   "Καμία κατάλληλη αντιστοιχία δεν βρέθηκε",
+   "Нищо не е намерено",
+   "Не бяха намерени подходящи съвпадения",
+   "Sobivaid vasteid ei leitud",
+   "Intet emne eller indlæg passer til",
+   "ha trobat cap coincidència",
+   "לא נמצאו תוצאות מתאימות",
+   "Nenhuma mensagem foi encontrada",
+   "Não foi encontrado nenhum resultado",
+   "Nebola nájdená žiadna zhoda",
+   "Neboli nájdené žiadne vhodné výsledky",
+   "Nerastas nei vienas atitikmuo",
+   "Er zijn geen resultaten gevonden",
+   "Fant ingen treff",
+   "Nema rezultata.",
+   "Không tìm thấy kết quả nào",
+   "Uygun sonuç bulunamadı",
+   "Ništa nije pronađeno",
+   "لم يعثَر على نتائج مناسبة",
+   "検索に一致する記事が見つかりませんでした"
+  ],
+  "block_text": [
+   "Du bist leider nicht berechtigt, die Suche zu verwenden",
+   "Sie sind leider nicht berechtigt, die Suche zu verwenden",
+   "Извините, но вам запрещено пользоваться поиском",
+   "autorisé à utiliser le système de recherche",
+   "Désolé mais vous ne pouvez pas utiliser la fonction recherche",
+   "Non ti è permesso di utilizzare il sistema di ricerca",
+   "no puede buscar en este momento",
+   "Die Suche steht Ihnen momentan leider nicht zur Verfügung"
+  ]
+ },
+ {
+  "match": "memberlist.php?username=",
+  "software": "phpBB",
+  "absent_wins": true,
+  "absent_text": [
+   "No members found for this search criterion",
+   "Es wurden keine Mitglieder gefunden, die den Suchkriterien entsprechen",
+   "Aucun membre trouvé pour ce critère",
+   "Aucun membre ne correspond à ce critère",
+   "été trouvé avec ce critère de recherche",
+   "Nessun iscritto corrisponde a questi criteri",
+   "Nie znaleziono użytkowników spełniających kryteria",
+   "Pro zvolené kriteria nebyl nalezen žádný uživatel",
+   "Geen leden gevonden met deze zoekcriteria",
+   "Er zijn geen leden die aan de zoekopdracht voldoen",
+   "Bu arama kriterine göre hiç bir üye bulunamadı",
+   "Nincs a keresési feltételeknek megfelelő felhasználó",
+   "No se encontraron usuarios para este criterio",
+   "Inga medlemmar hittades för dessa sökkriterier",
+   "Nenhum usuário foi encontrado utilizando estes critérios",
+   "Diskusijų dalyvių, tenkinančių paieškos kriterijus, nėra",
+   "Selle otsingukriteeriumi järgi ei leitud ühtegi kasutajat",
+   "Niciun membru nu a fost găsit pentru aceste criterii",
+   "Няма намерени потребители",
+   "لا يوجد عضو بهذه المعايير",
+   "Не знайдено жодного учасника за заданими критеріями",
+   "Podľa zadaných kritérií nebol nájdený žiaden používateľ",
+   "Ingen medlemmer fundet med dette søgekriterie",
+   "Не найдено ни одного пользователя по заданным критериям"
+  ]
+ },
+ {
+  "match": "action=profile;user=",
+  "software": "SMF",
+  "absent_wins": true,
+  "absent_text": [
+   "The user whose profile you are trying to view does not exist",
+   "Het lid waar je het profiel van wilt bekijken bestaat niet",
+   "utente di cui stai cercando di visualizzare il profilo",
+   "utilisateur dont vous essayez de consulter le profil",
+   "El usuario cuyo perfil estás intentando",
+   "Profilini görüntülemek istediğiniz üye bulunamadı",
+   "Пользователя не существует.",
+   "dessen Profil Sie",
+   "von dem du das Profil aufrufen wolltest existiert nicht"
+  ]
+ },
+ {
+  "match": "members/?username=",
+  "software": "XenForo",
+  "absent_wins": true,
+  "absent_text": [
+   "data-template=\"member_notable\"",
+   "class=\"member_notable"
+  ],
+  "present_text": [
+   "data-template=\"member_view\"",
+   "id=\"ProfilePanes\""
+  ]
+ },
+ {
+  "match": "/api/alpha/user?username=",
+  "software": "PieFed",
+  "absent_text": [
+   "No row was found when one was required"
+  ]
+ }
+]

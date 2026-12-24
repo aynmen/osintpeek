@@ -17,7 +17,7 @@ from urllib.parse import unquote
 
 from .models import Confidence, Response, Result, Status
 from .names import shows_name
-from .sites import Site
+from .sites import PLACEHOLDER, Site
 from .urls import join, split
 
 CONFIRMED_AT, PROBABLE_AT = 70, 45
@@ -28,13 +28,14 @@ CHALLENGE_TITLE = re.compile(
     r"just a moment|attention required|are you (a )?(human|robot)|verify (that )?you are|"
     r"security (check|verification)|access (to this page has been )?denied|captcha|"
     r"checking your browser|one more step|pardon our interruption|unusual traffic|"
-    r"client challenge|bot verification|security measure", re.I)
+    r"client challenge|bot verification|security measure|making sure you.{1,6}re not a bot|validating browser|"
+    r"checking if you are a bot|human verification|one moment, please", re.I)
 LOGIN_HOST = re.compile(r"^(sso|login|signin|auth|passport|accounts?)\.", re.I)
 # Only strings that belong to interstitials. Ordinary pages embed reCAPTCHA too.
 CHALLENGE_BODY = (
     "/cdn-cgi/challenge-platform/h/", "cf-chl-", "_cf_chl_opt", "px-captcha",
     "geo.captcha-delivery.com", "awswafcaptcha", "_incapsula_resource", "sgcaptcha",
-    "/_fs-ch-",
+    "/_fs-ch-", 'data-template="public:andy_human_verification"',
 )
 LOGIN_PATH = re.compile(
     r"/(log[-_]?in|sign[-_]?in|sign[-_]?up|auth|register|accounts?/login|authwall|"
@@ -214,6 +215,20 @@ def _set_score(result: Result, score: int) -> None:
         result.status, result.confidence = Status.UNCERTAIN, Confidence.REVIEW
 
 
+def _any_in(markers: list[str], site: Site, username: str, page: str) -> bool:
+    """Is one of these in the page? A marker can name the user: '"id":"{username}"'."""
+    name = site._clean(username)
+    return any(marker.replace(PLACEHOLDER, spelling).lower() in page for marker in markers
+               for spelling in ({name, json.dumps(name)[1:-1]} if PLACEHOLDER in marker else {""}))
+
+
+def _is_list(body: str) -> bool:
+    try:
+        return isinstance(json.loads(body), list)
+    except (ValueError, RecursionError):
+        return False
+
+
 def verify(site: Site, username: str, response: Response, full_name: str | None = None) -> Result:
     result = Result(username, site.name, site.profile_url(username), Status.UNCERTAIN,
                     category=site.category, http_status=response.status)
@@ -225,9 +240,13 @@ def verify(site: Site, username: str, response: Response, full_name: str | None 
 
     status, body = response.status, response.text
     lowered = body.lower()
-    present = any(t.lower() in lowered for t in site.present_text)
-    absent = (any(t.lower() in lowered for t in site.absent_text)
-              or body.strip() in site.absent_body)
+    present = _any_in(site.present_text, site, username, lowered)
+    absent = (_any_in(site.absent_text, site, username, lowered)
+              or body.strip() in site.absent_body
+              # a list of the names that begin like this one, without this one
+              or not present and any(PLACEHOLDER in t for t in site.present_text) and _is_list(body))
+    if absent and site.absent_wins:
+        present = False
     status_present = status in site.present_status
     status_absent = status in site.absent_status
     refused = "limit_reached" if status in (403, 429) and used_up(response.headers) else f"http_{status}"
@@ -264,6 +283,9 @@ def verify(site: Site, username: str, response: Response, full_name: str | None 
         return done(Status.BLOCKED, "login_wall")
     if not present and redirect == "home":
         return done(Status.NOT_FOUND, "redirect_home")
+
+    if site.marker_decides and status_present and not present:
+        return done(Status.NOT_FOUND, "present_text_missing")
 
     # Layer 5: score the remaining evidence.
     score = 0

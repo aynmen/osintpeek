@@ -196,6 +196,15 @@
           "minItems": 2,
           "maxItems": 2,
           "description": "A profile URL with {username}, and the pattern that finds the username in the page"
+        },
+        "absent_wins": {
+          "type": "boolean"
+        },
+        "crowded": {
+          "type": "boolean"
+        },
+        "marker_decides": {
+          "type": "boolean"
         }
       }
     }

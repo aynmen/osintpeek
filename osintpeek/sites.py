@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from dataclasses import MISSING, asdict, dataclass, field, fields, replace
+from dataclasses import MISSING, asdict, dataclass, field, fields
 from importlib import resources
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -64,6 +64,8 @@ class Site:
     id_type: str = ""                     # one of ID_TYPES: the site is asked for a number, not a username
     unused: list[str] = field(default_factory=list)  # numbers that nobody has, to compare a hit with
     shows_names: bool = False             # its profiles show the name of the owner
+    marker_decides: bool = False          # a profile always shows present_text: without it nobody has the name
+    absent_wins: bool = False             # its marker of a profile is also on the page that says "no such user"
     crowded: bool = False                 # shares its server with thousands: those are asked one by one
     leads_to: list[str] = field(default_factory=list)  # [profile URL, pattern of the username in the page]
 
@@ -249,6 +251,28 @@ def load_file(path: Path) -> list[Site]:
         raise SiteError(f"{path}: {exc.strerror or exc}") from exc
 
 
+def _data(name: str):
+    return json.loads(resources.files("osintpeek").joinpath("data", name).read_text("utf-8"))
+
+
+def understand(site: Site, answers: list[dict], moved: dict[str, str]) -> None:
+    """The downloaded rules know the answers of common forum software in two or three languages only, and some
+    addresses that have changed since."""
+    if site.name in moved:
+        parts = urlsplit(site.probe_url)
+        host = parts.netloc.removeprefix("www.")
+        there = {"www": f"https://www.{host}", "bare": f"https://{host}", "http": f"http://{parts.netloc}",
+                 "http-www": f"http://www.{host}", "http-bare": f"http://{host}"}[moved[site.name]]
+        here = f"{parts.scheme}://{parts.netloc}"
+        site.probe_url = site.probe_url.replace(here, there, 1)
+        site.url = site.url.replace(here, there, 1)
+    for answer in answers:
+        if answer["match"] in site.probe_url:
+            for key in ("present_text", "absent_text", "block_text"):
+                setattr(site, key, list(dict.fromkeys(getattr(site, key) + answer.get(key, []))))
+            site.absent_wins = answer.get("absent_wins", False)
+
+
 def load_sites(extra: list[Path] = (), *, builtin: bool = True) -> list[Site]:
     """Merge databases. Explicit files win over built-in, built-in over sites.d."""
     groups = [load_file(Path(p)) for p in extra]
@@ -263,8 +287,8 @@ def load_sites(extra: list[Path] = (), *, builtin: bool = True) -> list[Site]:
                     groups.append(load_file(path))
 
     broken = broken_names() if builtin else set()
-    helped = set(json.loads(resources.files("osintpeek").joinpath("data/browser.json").read_text("utf-8")))
-    with_names = set(json.loads(resources.files("osintpeek").joinpath("data/names.json").read_text("utf-8")))
+    helped, with_names = set(_data("browser.json")), set(_data("names.json"))
+    answers, moved, decided = _data("answers.json"), _data("moved.json"), set(_data("decides.json"))
     kinds = load_table("ar")  # every kind of site that the program has a word for
     merged: list[Site] = []
     seen: set[str] = set()
@@ -281,8 +305,12 @@ def load_sites(extra: list[Path] = (), *, builtin: bool = True) -> list[Site]:
             site.disabled = site.disabled or (number >= prunable and site.name in broken)
             site.try_browser = site.try_browser or site.name in helped
             site.shows_names = site.name in with_names
-            if number >= prunable and site.category.lower() not in kinds:
-                site.category = "other"
+            site.crowded = site.crowded or "/index/8-0-" in site.probe_url  # at uCoz
+            if number >= prunable:
+                understand(site, answers, moved)
+                site.marker_decides = site.name in decided
+                if site.category.lower() not in kinds:
+                    site.category = "other"
             merged.append(site)
         seen |= keys
     return merged
@@ -337,7 +365,7 @@ def widest_site(rule: str, host: str, nsfw: bool = False) -> Site:
 def load_widest(sites: list[Site]) -> list[Site]:
     """The small servers that only the widest search asks, without those that `sites` already has.
     They are kept apart, so that the other searches stay exactly as they are."""
-    data = json.loads(resources.files("osintpeek").joinpath("data/widest.json").read_text("utf-8"))
+    data = _data("widest.json")
     names, adult = {s.name.lower() for s in sites}, set(data["adult"])
     hosts = {urlsplit(s.url).netloc.lower().removeprefix("www.") for s in sites}
     return [widest_site(rule, host, host in adult) for rule, group in data["sites"].items() for host in group
@@ -345,9 +373,8 @@ def load_widest(sites: list[Site]) -> list[Site]:
 
 
 def with_widest(sites: list[Site]) -> list[Site]:
-    """All sites of the widest search. It meets so many at uCoz that also the usual ones there take turns."""
-    turns = [replace(s, crowded=True) if "/index/8-0-" in s.probe_url else s for s in sites]
-    return turns + load_widest(sites)
+    """All sites of the widest search."""
+    return sites + load_widest(sites)
 
 
 def select_sites(

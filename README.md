@@ -2,7 +2,7 @@
 
 <h1 align="center">OsintPeek</h1>
 
-OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 37,000 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
+OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 36,000 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
 
 <p align="center"><img src="https://raw.githubusercontent.com/aynmen/osintpeek/main/assets/screenshot.png" width="720" alt="The start page of OsintPeek: one search box, and buttons for the kind of input"></p>
 
@@ -173,8 +173,8 @@ osintpeek search --name "Jane Doe"                  # by name, and by usernames 
 osintpeek search --name "Jane Doe" --name-only      # only accounts that display this name
 
 osintpeek search alice --depth quick                # well-known sites (about 1,000)
-osintpeek search alice --depth full                 # every small forum too (about 27,000)
-osintpeek search alice --depth widest               # also the smallest servers and wikis (about 37,000, slow)
+osintpeek search alice --depth full                 # every small forum too (about 26,000)
+osintpeek search alice --depth widest               # also the smallest servers and wikis (about 36,000, slow)
 osintpeek search john_doe --variants                # also john.doe, john-doe, johndoe
 osintpeek search john_doe --smart --year 1990       # also digits, years, other spellings, Arabic and Latin script
 osintpeek search 'john{?}doe'                       # john_doe, john-doe, john.doe
@@ -336,7 +336,7 @@ Results go to standard output and errors to standard error.
 
 ```json
 {"schema": 1,
- "meta": {"tool": "osintpeek 0.21.0", "usernames": ["alice"], "complete": true, "...": "..."},
+ "meta": {"tool": "osintpeek 0.21.1", "usernames": ["alice"], "complete": true, "...": "..."},
  "results": [{"username": "alice", "site": "GitHub", "url": "https://github.com/alice",
               "status": "found", "category": "coding", "confidence": "confirmed", "score": 95,
               "http_status": 200, "reasons": ["control_absent"], "metadata": {}, "name_match": null,
