@@ -9,6 +9,25 @@ OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows.
 > [!WARNING]
 > **The Windows version is not signed.** Windows SmartScreen or an antivirus program may warn about `osintpeek-setup.exe`, or even call it malicious. Expect this: a signature costs money, and this project has none. The file contains no malware, and its source code is in this repository. Download it only from the [release page](https://github.com/aynmen/osintpeek/releases/latest) and compare it with `SHA256SUMS` there. If the checksum differs, do not run it.
 
+## What is new in 0.22.0
+
+**Full search**
+- About 5,700 sites that the program did not understand now give a clear answer, among them forums that answer in about 30 languages.
+- 439 sites are asked at their new address, and about 400 GitLab sites now say whether an account exists.
+- The search covers about 25,800 sites (full) or 35,400 (widest). The widest search, added in 0.21.0, brings about 9,600 small servers and wikis on top of the full one.
+
+**False and useless answers**
+- About 1,800 sites that are dead, or that give every name the same answer, were removed. So the total is lower than the 37,200 of 0.21.0, although more of the sites give a usable answer.
+- A profile that Facebook hides is no longer reported as "not found".
+- Sites that answer "HTTP 400" for a missing name, such as Wattpad, are read correctly.
+
+**Quick search**
+- In a test with one real account for each of 850 sites, 697 were found without a browser. Before the repairs it was 658 of 861.
+- MyAnimeList, Vimeo, Strava, Unsplash, SlideShare, ThemeForest and others work again.
+- Instagram and Snapchat are listed in every search as *review*, with a note to open the link, refresh the page and check. Such an entry does not mean that the account exists.
+
+**Known limits:** Snapchat refused every request from the program when this version was made, and about 130 sites of the quick search did not answer in the test, mostly because they ask for a human check.
+
 ## What it does
 
 | | |
@@ -172,7 +191,7 @@ cat names.txt | osintpeek search -f -               # from standard input
 osintpeek search --name "Jane Doe"                  # by name, and by usernames made from it
 osintpeek search --name "Jane Doe" --name-only      # only accounts that display this name
 
-osintpeek search alice --depth quick                # well-known sites (about 1,000)
+osintpeek search alice --depth quick                # well-known sites (about 850)
 osintpeek search alice --depth full                 # every small forum too (about 26,000)
 osintpeek search alice --depth widest               # also the smallest servers and wikis (about 35,400, slow)
 osintpeek search john_doe --variants                # also john.doe, john-doe, johndoe
@@ -338,7 +357,7 @@ Results go to standard output and errors to standard error.
 
 ```json
 {"schema": 1,
- "meta": {"tool": "osintpeek 0.21.1", "usernames": ["alice"], "complete": true, "...": "..."},
+ "meta": {"tool": "osintpeek 0.22.0", "usernames": ["alice"], "complete": true, "...": "..."},
  "results": [{"username": "alice", "site": "GitHub", "url": "https://github.com/alice",
               "status": "found", "category": "coding", "confidence": "confirmed", "score": 95,
               "http_status": 200, "reasons": ["control_absent"], "metadata": {}, "name_match": null,
