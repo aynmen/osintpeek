@@ -2,7 +2,7 @@
 
 <h1 align="center">OsintPeek</h1>
 
-OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 35,400 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
+OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 36,700 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
 
 <p align="center"><img src="https://raw.githubusercontent.com/aynmen/osintpeek/main/assets/screenshot.png" width="720" alt="The start page of OsintPeek: one search box, and buttons for the kind of input"></p>
 
@@ -14,10 +14,10 @@ OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows.
 **Full search**
 - About 5,700 sites that the program did not understand now give a clear answer, among them forums that answer in about 30 languages.
 - 439 sites are asked at their new address, and about 400 GitLab sites now say whether an account exists.
-- The search covers about 25,800 sites (full) or 35,400 (widest). The widest search, added in 0.21.0, brings about 9,600 small servers and wikis on top of the full one.
+- The search covers about 27,100 sites (full) or 36,700 (widest). The widest search, added in 0.21.0, brings about 9,600 small servers and wikis on top of the full one.
 
 **False and useless answers**
-- About 1,800 sites that are dead, or that give every name the same answer, were removed. So the total is lower than the 37,200 of 0.21.0, although more of the sites give a usable answer.
+- About 1,800 sites that are dead, or that give every name the same answer, were removed. So the total is lower than the 38,500 of 0.21.0, although more of the sites give a usable answer.
 - A profile that Facebook hides is no longer reported as "not found".
 - Sites that answer "HTTP 400" for a missing name, such as Wattpad, are read correctly.
 
@@ -193,7 +193,7 @@ osintpeek search --name "Jane Doe" --name-only      # only accounts that display
 
 osintpeek search alice --depth quick                # well-known sites (about 850)
 osintpeek search alice --depth full                 # every small forum too (about 26,000)
-osintpeek search alice --depth widest               # also the smallest servers and wikis (about 35,400, slow)
+osintpeek search alice --depth widest               # also the smallest servers and wikis (about 36,700, slow)
 osintpeek search john_doe --variants                # also john.doe, john-doe, johndoe
 osintpeek search john_doe --smart --year 1990       # also digits, years, other spellings, Arabic and Latin script
 osintpeek search 'john{?}doe'                       # john_doe, john-doe, john.doe
