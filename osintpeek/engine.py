@@ -15,6 +15,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from typing import Protocol
 
+import httpx
+
 from .extract import extract_profile, is_generic_name
 from .links import LinkResolver, lists_many_people, says_nothing
 from .models import Confidence, Response, Result, Status
@@ -34,6 +36,9 @@ from .verifier import (
 )
 
 log = logging.getLogger("osintpeek")
+PROGRAM = f"python-httpx/{httpx.__version__}"  # what this program really is
+# Not a login page, and not "too many requests": those mean the same for everybody.
+REFUSED = {"challenge_page", "http_401", "http_403", "http_406"}
 CROWDED_PAUSE = 0.6    # seconds between two sites on one crowded server
 CROWDED_AT_ONCE = 20   # such servers at the same time, so that silent ones leave connections to the rest
 CROWDED_SILENT = 2     # sites in a row without an answer: this server shuts us out
@@ -98,6 +103,7 @@ class Scanner:
         self._pending: Counter[str] = Counter()
         self._controls: dict[str, tuple[str, Response] | None] = {}
         self._control_locks = defaultdict(asyncio.Lock)
+        self._as_program: dict[str, bool] = {}  # sites that refused: do they answer a program that says so?
         self._blocked_in_a_row: dict[str, int] = defaultdict(int)
         self._failed_in_a_row: dict[str, int] = defaultdict(int)
 
@@ -171,9 +177,18 @@ class Scanner:
         if self._failed_in_a_row[site.host] >= self._block_limit:  # each attempt costs a long timeout
             return simple(Status.ERROR, "skipped_after_repeated_failures")
         try:
-            response = await self._fetcher.fetch(site, username)
+            response = await self._fetcher.fetch(self._dressed(site), username)
             self._failed_in_a_row[site.host] = 0
             result = verify(site, username, response, self._full_name)
+            if REFUSED & set(result.reasons) and self._may_say_so(site):
+                # Many sites turn away a program that looks like a browser, but answer one that says what it is.
+                self._as_program[site.name] = True
+                second = await self._try_fetch(site, username)
+                again = verify(site, username, second, self._full_name) if second else None
+                if again and again.status not in (Status.BLOCKED, Status.NEEDS_BROWSER):
+                    response, result = second, again
+                else:
+                    self._as_program[site.name] = False
             if self._use_control and result.status in (Status.FOUND, Status.UNCERTAIN):
                 control = await self._control(site, username)
                 if control:
@@ -194,11 +209,22 @@ class Scanner:
         result.via_browser = self._via_browser
         blocked = result.status in (Status.BLOCKED, Status.NEEDS_BROWSER)
         self._blocked_in_a_row[site.host] = self._blocked_in_a_row[site.host] + 1 if blocked else 0
+        if site.absent_unsure and result.status is Status.NOT_FOUND:  # after the count: the site did answer
+            result.status, result.reasons = Status.BLOCKED, ["private_or_missing"]
         return result
+
+    def _may_say_so(self, site: Site) -> bool:
+        return not self._via_browser and site.name not in self._as_program and site.method == "GET" \
+            and not site.crowded and not site.network and not any(k.lower() == "user-agent" for k in site.headers)
+
+    def _dressed(self, site: Site) -> Site:
+        """With the plain name of a program, where the site prefers that."""
+        return replace(site, headers={**site.headers, "User-Agent": PROGRAM}) if self._as_program.get(site.name) \
+            else site
 
     async def _try_fetch(self, site: Site, username: str) -> Response | None:
         try:
-            return await self._fetcher.fetch(site, username)
+            return await self._fetcher.fetch(self._dressed(site), username)
         except FetchError as exc:
             log.debug("%s: extra request failed: %s", site.name, exc)
             return None
@@ -266,7 +292,7 @@ class Scanner:
                 name = random_username(site, like)
                 if name:
                     try:
-                        self._controls[site.name] = (name, await self._fetcher.fetch(site, name))
+                        self._controls[site.name] = (name, await self._fetcher.fetch(self._dressed(site), name))
                     except FetchError as exc:
                         log.debug("%s: control request failed: %s", site.name, exc)
             return self._controls[site.name]

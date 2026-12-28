@@ -66,6 +66,7 @@ class Site:
     shows_names: bool = False             # its profiles show the name of the owner
     marker_decides: bool = False          # a profile always shows present_text: without it nobody has the name
     login_decides: bool = False           # shows the login page for a name that nobody has, and only then
+    absent_unsure: bool = False           # says the same of a name that nobody has and of a restricted profile
     absent_wins: bool = False             # its marker of a profile is also on the page that says "no such user"
     crowded: bool = False                 # shares its server with thousands: those are asked one by one
     leads_to: list[str] = field(default_factory=list)  # [profile URL, pattern of the username in the page]
@@ -249,6 +250,12 @@ def parse_sites(text: str, *, is_yaml: bool = False) -> list[Site]:
     if not isinstance(entries, list):
         raise SiteError("site database must be a list, or an object with a 'sites' list")
     return [Site.from_dict(e) for e in entries]
+
+
+def well_known() -> dict[str, int]:
+    """The built-in sites and their order: first those that show their pages only to a browser."""
+    entries = sorted(_data("sites.json")["sites"], key=lambda e: not e.get("requires_browser"))
+    return {e["name"]: number for number, e in enumerate(entries)}
 
 
 def load_file(path: Path) -> list[Site]:

@@ -200,6 +200,9 @@
         "absent_wins": {
           "type": "boolean"
         },
+        "absent_unsure": {
+          "type": "boolean"
+        },
         "crowded": {
           "type": "boolean"
         },

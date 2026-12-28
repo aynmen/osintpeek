@@ -268,3 +268,89 @@ def test_a_site_that_shows_the_login_page_for_unknown_names_only():
     url = git.profile_url("jane")
     shown = Response(200, url, url, "<html>jane js-user-profile-actions</html>")
     assert verify(git, "jane", shown).status is Status.FOUND
+
+
+def test_a_restricted_profile_is_not_called_missing():
+    from osintpeek.engine import Scanner
+
+    class Answer:
+        def __init__(self, status, text):
+            self.status, self.text = status, text
+
+        async def fetch(self, site, username):
+            url = site.request_url(username)
+            return Response(self.status, url, url, self.text)
+
+    def ask(site, status, text):
+        return asyncio.run(Scanner(Answer(status, text), via_browser=True).check(site, "jane"))
+
+    facebook = next(s for s in load_sites() if s.name == "Facebook")
+    result = ask(facebook, 200, "<html>This content isn't available right now</html>")
+    assert (result.status, result.reasons) == (Status.BLOCKED, ["private_or_missing"])
+    snapchat = next(s for s in load_sites() if s.name == "Snapchat")  # "Bad Request" to everybody, 2026-12-29
+    result = ask(snapchat, 400, "<html>Bad Request</html>")
+    assert (result.status, result.reasons) == (Status.BLOCKED, ["refuses_everybody"])
+
+
+def test_the_window_lists_well_known_sites_that_did_not_answer(tmp_path):
+    from osintpeek import ui_data
+    from osintpeek.store import Store
+
+    with Store(tmp_path / "scan.db") as store:
+        for site, status, name in (
+                ("Facebook", Status.BLOCKED, "jane"), ("Snapchat", Status.NEEDS_BROWSER, "jane"),
+                ("A small forum", Status.BLOCKED, "jane"), ("Instagram", Status.NOT_FOUND, "jane"),
+                ("Facebook", Status.BLOCKED, "jane1")):
+            store.add(Result(name, site, f"https://{len(site)}.example/{name}", status, reasons=["login_wall"]))
+    (tmp_path / "run.json").write_text(json.dumps({"usernames": ["jane", "jane1"], "derived": ["jane1"]}))
+    listed = ui_data.scan_data(tmp_path, True, "1")["unanswered"]
+    assert sorted(x["name"] for x in listed) == ["Facebook: jane", "Snapchat: jane"]
+
+
+@pytest.mark.parametrize("status, text, asked", [(403, "Just a moment", True), (429, "", False)])
+def test_a_site_that_refuses_a_browser_is_asked_as_a_program(status, text, asked):
+    from osintpeek.engine import PROGRAM, Scanner
+
+    names = []
+
+    class Shy:
+        async def fetch(self, site, username):
+            names.append(site.headers.get("User-Agent"))
+            url = site.request_url(username)
+            if names[-1] != PROGRAM:
+                return Response(status, url, url, f"<title>{text}</title>")
+            return Response(200 if username == "jane" else 404, url, url, f"<title>{username}</title> her page")
+
+    site = Site(name="Shy", url="https://shy.example/{username}")
+    result = asyncio.run(Scanner(Shy()).check(site, "jane"))
+    assert (result.status is Status.FOUND) is asked and names.count(None) == 1
+    assert (PROGRAM in names) is asked
+
+
+def test_a_person_can_say_what_the_page_showed(tmp_path):
+    from osintpeek import ui_app
+    from osintpeek.cli_search import _by_hand
+    from osintpeek.store import Store
+
+    app = ui_app.App(tmp_path)
+    folder = tmp_path / "one"
+    with Store(folder / "scan.db") as store:
+        store.add(Result("jane", "Snapchat", "https://snap.example/jane", Status.BLOCKED, reasons=["http_403"]))
+        store.add(Result("jane", "Instagram", "https://insta.example/jane", Status.NOT_FOUND))
+    (folder / "run.json").write_text(json.dumps({"usernames": ["jane"]}))
+    (folder / "report.json").write_text("{}")
+    job = app._new_job("open", "jane", folder, True)
+    job.status = "done"
+    row = app.data({"job": job.id})["unanswered"][0]
+    app.mark({"job": job.id, "account": row["key"], "exists": True})
+    data = app.data({"job": job.id})
+    assert [r["site"] for r in data["rows"]] == ["Snapchat"] and data["unanswered"][0]["said"] == "yes"
+    assert "seen_by_hand" in (folder / "report.json").read_text()
+    with Store(folder / "scan.db") as store:
+        assert _by_hand(store.load()["jane", "Snapchat"])
+    app.mark({"job": job.id, "account": row["key"], "exists": False})
+    data = app.data({"job": job.id})
+    assert not data["rows"] and data["unanswered"][0]["said"] == "no"
+    with pytest.raises(ui_app.BadRequest):
+        app.mark({"job": job.id, "account": "other", "exists": True})
+    app.cleanup()

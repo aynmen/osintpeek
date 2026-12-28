@@ -37,7 +37,7 @@ from .i18n import LANGUAGES, reason, site_label, t
 from .identity import group_accounts
 from .links import LinkResolver
 from .mail import find_addresses
-from .models import Confidence, Result, Status
+from .models import NOT_SEEN, SEEN, Confidence, Result, Status
 from .net import HttpFetcher, check_proxy, first, proxy_answers, redact
 from .owner import find_owner, owner_sources
 from .people import search_links
@@ -82,6 +82,7 @@ from .sites import (
     user_sites_dir,
     working_file,
 )
+from .store import Store
 from .ui_command import BadRequest, build_command, domain_field, field, maintenance_title
 from .ui_data import account_key, query, row_id, run_info, scan_data, title_of
 from .ui_window import window_works
@@ -577,23 +578,48 @@ class App:
             raise BadRequest(t("Playwright is not installed. Run: {command}", command=INSTALL))
         return wanted
 
+    def mark(self, params: dict) -> dict:
+        """What a person saw on a page that did not answer the program."""
+        job = self.job(params)
+        if job.status == "running" or not job.folder:
+            raise BadRequest(t("wait until the scan has finished, or stop it"))
+        with self._writing:
+            listed = {x["key"] for x in scan_data(job.folder, True, job.id).get("unanswered", [])}
+            with Store(job.folder / "scan.db") as store:
+                result = next((r for r in store.load().values() if account_key(r) == params.get("account")), None)
+                if not result or account_key(result) not in listed:
+                    raise BadRequest(t("this scan is no longer open"))
+                there = params.get("exists") is True
+                result.status = Status.FOUND if there else Status.NOT_FOUND
+                result.confidence = Confidence.CONFIRMED if there else None
+                result.score, result.reasons = 100 if there else 0, [SEEN if there else NOT_SEEN]
+                store.add(result)
+            there_are = [k for k in (*FORMATS, *EXTRA_FORMATS) if k != "pdf"
+                         and (job.folder / ("graph.json" if k == "graph" else FILES[k])).exists()]
+            if there_are:
+                self._write(job, there_are)
+        return {}
+
+    def _write(self, job: Job, kinds: list[str]) -> None:
+        run, meta = run_info(job.folder), saved_meta(job.folder)
+        meta = {"tool": f"osintpeek {__version__}", "usernames": run.get("usernames") or [],
+                "full_name": run.get("full_name"), "domain": run.get("domain"), **meta}
+        rows = query(job.folder, "SELECT raw_meta FROM results")
+        if "domain" in run:
+            write_domain_reports([Subdomain(**json.loads(r[0])) for r in rows], meta, job.folder, kinds)
+        else:
+            results = [Result.from_dict(json.loads(r[0])) for r in rows]
+            meta["identities"] = group_accounts(results)
+            write_reports(results, meta, job.folder, kinds)
+
     def report(self, params: dict) -> dict:
         """Write one file of an open scan, in a format that it does not have yet."""
         job = self.job(params)
         if job.status == "running" or not job.folder:
             raise BadRequest(t("wait until the scan has finished, or stop it"))
         [kind] = self._formats({"formats": [params.get("format")]})
-        run, meta = run_info(job.folder), saved_meta(job.folder)
-        meta = {"tool": f"osintpeek {__version__}", "usernames": run.get("usernames") or [],
-                "full_name": run.get("full_name"), "domain": run.get("domain"), **meta}
-        rows = query(job.folder, "SELECT raw_meta FROM results")
         with self._writing:
-            if "domain" in run:
-                write_domain_reports([Subdomain(**json.loads(r[0])) for r in rows], meta, job.folder, [kind])
-            else:
-                results = [Result.from_dict(json.loads(r[0])) for r in rows]
-                meta.setdefault("identities", group_accounts(results))
-                write_reports(results, meta, job.folder, [kind])
+            self._write(job, [kind])
         return {"file": "graph.json" if kind == "graph" else FILES[kind]}
 
     def profile(self, params: dict) -> dict:
@@ -861,7 +887,7 @@ class App:
     GET = ("init", "state", "data", "saved", "sites", "pictures", "previews", "evidence", "assistant", "program")
     POST = ("run", "resume", "stop", "save", "close", "open", "delete", "email", "diff", "export", "photos",
             "account_pictures", "picture_copies",
-            "report", "profile", "dns",
+            "report", "mark", "profile", "dns",
             "owner", "phone", "links", "dorks", "dork_save",
             "capture", "document", "models", "summary", "breach", "explain", "care",
             "source", "language", "theme", "network", "remove", "quit")

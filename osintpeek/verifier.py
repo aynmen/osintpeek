@@ -412,7 +412,10 @@ def apply_control(
             _set_score(result, min(result.score, PROBABLE_AT - 1))
     elif _same_page(response, result.username, control, control_name):
         page = page_facts(response.text)
-        if page.scripts and page.text_length < 400:
+        if response.status == control.status == 400:  # it turns everybody away, also from pages that exist
+            result.status, result.confidence, result.score = Status.BLOCKED, None, 0
+            result.reasons = ["refuses_everybody"]
+        elif page.scripts and page.text_length < 400:
             # An empty application shell: the content only exists after JavaScript.
             result.status, result.confidence, result.score = Status.NEEDS_BROWSER, None, 0
             result.reasons.append("javascript_required")

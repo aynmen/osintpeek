@@ -2,7 +2,7 @@
 
 <h1 align="center">OsintPeek</h1>
 
-OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 35,500 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
+OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 35,400 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
 
 <p align="center"><img src="https://raw.githubusercontent.com/aynmen/osintpeek/main/assets/screenshot.png" width="720" alt="The start page of OsintPeek: one search box, and buttons for the kind of input"></p>
 
@@ -174,7 +174,7 @@ osintpeek search --name "Jane Doe" --name-only      # only accounts that display
 
 osintpeek search alice --depth quick                # well-known sites (about 1,000)
 osintpeek search alice --depth full                 # every small forum too (about 26,000)
-osintpeek search alice --depth widest               # also the smallest servers and wikis (about 35,500, slow)
+osintpeek search alice --depth widest               # also the smallest servers and wikis (about 35,400, slow)
 osintpeek search john_doe --variants                # also john.doe, john-doe, johndoe
 osintpeek search john_doe --smart --year 1990       # also digits, years, other spellings, Arabic and Latin script
 osintpeek search 'john{?}doe'                       # john_doe, john-doe, john.doe
@@ -212,6 +212,8 @@ A name is always searched as a whole, in any script. It is searched in the langu
 **Tor and I2P** have to run on your computer already; OsintPeek finds the Tor service, the Tor Browser and the I2P router at their usual ports, and `--tor-proxy` and `--i2p-proxy` take another address. Only `.onion` and `.i2p` sites go that way. All others still see your own address, unless you also use `--proxy`. The names of hidden sites are never sent to the ordinary DNS. Few such sites have public profiles: four are built in, and `sites update` adds the ones that Maigret knows.
 
 **Instagram, Snapchat, Threads, Facebook, Patreon, Bandcamp and about 80 others** often show their pages only to a browser, so OsintPeek opens them in Chromium by itself, for the first five usernames of a search. It needs the browser part and no login. Longer lists need `--browser`.
+
+**No answer is not "no account".** Above the results, *Open these by hand* lists the well-known sites that refused, or that say the same of a restricted profile and of a name that nobody has, as Facebook does. Open such a link in your own browser and press *The account exists* or *There is no account*: the answer goes into the results and the reports, and a later recheck keeps it. Sites that turn away a request that looks like a browser are asked once more under the plain name of the library that sends it (`python-httpx`).
 
 **Blocked sites:** `--browser` loads all of them again with Chromium. With `--by-hand`, a window shows you up to 15 well-known sites that still ask for a check. You complete it, and the search reads the page behind it. Nothing is solved automatically, and the window keeps no cookies. Some sites refuse this window too.
 

@@ -13,7 +13,7 @@ from .domains import Subdomain, best_first, shown_state
 from .graph import Graph, domain_graph, people_graph
 from .i18n import reason, site_label, t
 from .identity import evidence_text, group_accounts
-from .models import Result
+from .models import NOT_SEEN, SEEN, Result
 from .noise import REASONS as NOISE
 from .noise import is_noise, why_noise
 from .overview import UNREACHABLE, by_username, overview, unreachable
@@ -27,10 +27,12 @@ from .report import (
     sort_results,
     words,
 )
+from .sites import well_known
 from .ui_command import short
 
 GRAPH_LIMIT = 1500
 LEADS_LIMIT = 60
+UNANSWERED_LIMIT = 40
 
 CARD_FACTS = ("bio", "occupation", "company", "location", "followers", "last active", "joined")
 
@@ -160,8 +162,26 @@ def _scan_data(folder: Path, finished: bool, tag: str) -> dict:
             "posts": [{**f, "site": site_label(f["site"])} for f in meta.get("recent_posts") or []],
             "companies": meta.get("companies") or [],
             "packages": meta.get("packages") or [], "leads": all_leads(results)[:LEADS_LIMIT],
-            "noise": _noise(folder), "problem": t(UNREACHABLE) if unreachable(statuses) else "",
+            "noise": _noise(folder),
+            "unanswered": _unanswered(folder, run) if finished else [],
+            "problem": t(UNREACHABLE) if unreachable(statuses) else "",
             "pictures": len(profile_pictures(results))}
+
+
+def _unanswered(folder: Path, run: dict) -> list[dict]:
+    """Well-known sites that did not say whether the account exists. Without this list they look like sites
+    where the person has none."""
+    order, guessed, out = well_known(), {n.lower() for n in run.get("derived") or []}, []
+    for (raw,) in query(folder, "SELECT r.raw_meta FROM results r JOIN tasks t USING (target, type, source) WHERE "
+                                "r.type='account' AND (t.status IN ('blocked', 'needs_browser', 'error') "
+                                "OR r.raw_meta LIKE '%seen_by_hand%')"):
+        r = Result.from_dict(json.loads(raw))
+        if r.site in order and r.username.lower() not in guessed and not is_noise(r):
+            last = r.reasons[-1] if r.reasons else ""  # what the browser saw says more than that it was needed
+            out.append((order[r.site], {"name": f"{site_label(r.site)}: {r.username}", "url": r.url,
+                                        "why": reason(last), "key": account_key(r),
+                                        "said": {SEEN: "yes", NOT_SEEN: "no"}.get(last, "")}))
+    return [x for _, x in sorted(out, key=lambda x: (x[0], x[1]["name"]))][:UNANSWERED_LIMIT]
 
 
 def _noise(folder: Path) -> list[dict]:

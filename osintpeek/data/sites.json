@@ -328,9 +328,13 @@
       "url": "https://vimeo.com/{username}",
       "category": "video",
       "known": [
-        "vimeo"
+        "staff",
+        "philipbloom"
       ],
-      "requires_browser": true
+      "probe_url": "https://vimeo.com/api/v2/{username}/info.json",
+      "present_text": [
+        "\"display_name\""
+      ]
     },
     {
       "name": "Dailymotion",
@@ -548,12 +552,16 @@
       "url": "https://{username}.wordpress.com",
       "category": "blog",
       "known": [
-        "matt"
+        "matt",
+        "longreads"
       ],
       "username_regex": "[a-z0-9]{4,63}",
+      "probe_url": "https://public-api.wordpress.com/rest/v1.1/sites/{username}.wordpress.com",
+      "present_text": [
+        "\"ID\":"
+      ],
       "absent_text": [
-        "doesn&#8217;t exist",
-        "is no longer available"
+        "\"unknown_blog\""
       ]
     },
     {
@@ -712,7 +720,12 @@
       "url": "https://myanimelist.net/profile/{username}",
       "category": "anime",
       "known": [
-        "Xinil"
+        "Xinil",
+        "Luna"
+      ],
+      "probe_url": "https://myanimelist.net/rss.php?type=rw&u={username}",
+      "present_text": [
+        "Anime from MyAnimeList.net"
       ]
     },
     {
@@ -745,9 +758,15 @@
       "url": "https://www.strava.com/athletes/{username}",
       "category": "sport",
       "known": [
-        "strava"
+        "strava",
+        "kilianjornet"
       ],
-      "requires_browser": true
+      "present_status": [
+        200
+      ],
+      "absent_status": [
+        404
+      ]
     },
     {
       "name": "Instagram",
@@ -790,6 +809,7 @@
       "absent_text": [
         "This content isn't available"
       ],
+      "absent_unsure": true,
       "requires_browser": true
     },
     {
@@ -816,7 +836,7 @@
     },
     {
       "name": "Snapchat",
-      "url": "https://www.snapchat.com/add/{username}",
+      "url": "https://www.snapchat.com/@{username}",
       "category": "social",
       "known": [
         "djkhaled305"
@@ -826,6 +846,30 @@
         " on Snapchat\""
       ],
       "requires_browser": true
+    },
+    {
+      "name": "Snapchat_archives",
+      "url": "https://web.archive.org/web/2/https://www.snapchat.com/@{username}",
+      "probe_url": "https://web.archive.org/cdx/search/cdx?url=snapchat.com/@{username}&output=json&limit=1&fl=timestamp,statuscode&filter=statuscode:200",
+      "category": "social",
+      "username_regex": "[A-Za-z][A-Za-z0-9._-]{2,14}",
+      "present_status": [
+        200
+      ],
+      "absent_status": [
+        200
+      ],
+      "present_text": [
+        "[\"timestamp\",\"statuscode\"]"
+      ],
+      "absent_text": [
+        "[]"
+      ],
+      "tier": 1,
+      "known": [
+        "djkhaled305",
+        "mrbeast"
+      ]
     },
     {
       "name": "VK",
@@ -1156,6 +1200,161 @@
       "category": "coding",
       "known": [
         "LedgerHQ"
+      ]
+    },
+    {
+      "name": "LemmyWorld",
+      "url": "https://lemmy.world/u/{username}",
+      "probe_url": "https://lemmy.world/.well-known/webfinger?resource=acct:{username}@lemmy.world",
+      "category": "social",
+      "known": [
+        "ruud",
+        "blue"
+      ],
+      "username_regex": "[A-Za-z0-9_]{3,20}",
+      "present_text": [
+        "\"subject\""
+      ],
+      "absent_status": [
+        400,
+        404
+      ],
+      "headers": {
+        "Accept": "application/jrd+json, application/json"
+      }
+    },
+    {
+      "name": "programming.dev",
+      "url": "https://programming.dev/u/{username}",
+      "probe_url": "https://programming.dev/.well-known/webfinger?resource=acct:{username}@programming.dev",
+      "category": "social",
+      "known": [
+        "snowe",
+        "pylapp"
+      ],
+      "username_regex": "[A-Za-z0-9_]{3,20}",
+      "present_text": [
+        "\"subject\""
+      ],
+      "absent_status": [
+        400,
+        404
+      ],
+      "headers": {
+        "Accept": "application/jrd+json, application/json"
+      }
+    },
+    {
+      "name": "freecodecamp",
+      "url": "https://www.freecodecamp.org/{username}",
+      "probe_url": "https://api.freecodecamp.org/users/get-public-profile?username={username}",
+      "category": "coding",
+      "known": [
+        "naveennamani",
+        "raisedadead"
+      ],
+      "present_text": [
+        "\"entities\""
+      ]
+    },
+    {
+      "name": "Discuss.Elastic.co",
+      "url": "https://discuss.elastic.co/u/{username}/summary",
+      "probe_url": "https://discuss.elastic.co/u/{username}.json",
+      "category": "forum",
+      "known": [
+        "warkolm",
+        "dadoonet"
+      ],
+      "username_regex": "[\\w.\\-]{2,60}",
+      "present_text": [
+        "\"username\""
+      ]
+    },
+    {
+      "name": "DMOJ",
+      "url": "https://dmoj.ca/user/{username}",
+      "probe_url": "https://dmoj.ca/api/v2/user/{username}",
+      "category": "coding",
+      "known": [
+        "junferno",
+        "Xyene"
+      ],
+      "present_text": [
+        "\"username\""
+      ]
+    },
+    {
+      "name": "GitHub (Gists)",
+      "url": "https://gist.github.com/{username}",
+      "category": "coding",
+      "known": [
+        "defunkt",
+        "jokemmy"
+      ],
+      "username_regex": "[A-Za-z0-9-]{1,39}",
+      "present_text": [
+        "gists · GitHub"
+      ]
+    },
+    {
+      "name": "Redbubble",
+      "url": "https://www.redbubble.com/people/{username}/shop",
+      "category": "art",
+      "known": [
+        "blue",
+        "redbubble"
+      ],
+      "present_text": [
+        "Shop | Redbubble"
+      ],
+      "absent_status": [
+        404,
+        410
+      ]
+    },
+    {
+      "name": "Memrise",
+      "url": "https://community-courses.memrise.com/user/{username}/",
+      "category": "education",
+      "known": [
+        "ben",
+        "blue"
+      ],
+      "present_text": [
+        ">Memrise</title>"
+      ]
+    },
+    {
+      "name": "Windy",
+      "url": "https://community.windy.com/user/{username}",
+      "probe_url": "https://community.windy.com/api/user/{username}",
+      "category": "hobby",
+      "known": [
+        "korina",
+        "blue"
+      ],
+      "present_status": [
+        200,
+        401
+      ],
+      "present_text": [
+        "\"not-authorised\"",
+        "\"username\""
+      ]
+    },
+    {
+      "name": "Etsy (shop)",
+      "url": "https://www.etsy.com/shop/{username}",
+      "probe_url": "https://www.etsy.com/shop/{username}/rss",
+      "category": "shopping",
+      "known": [
+        "CaitlynMinimalist",
+        "ModParty"
+      ],
+      "username_regex": "[A-Za-z0-9]{4,20}",
+      "present_text": [
+        "Etsy Shop for "
       ]
     }
   ]

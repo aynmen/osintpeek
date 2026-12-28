@@ -212,7 +212,7 @@ def test_repeated_blocks_stop_further_requests():
         return httpx.Response(403)
 
     results = run_scan(handler, [(SITE, f"u{i}") for i in range(10)], concurrency=1)
-    assert len(calls) == 3
+    assert len(calls) == 4  # three names, and once under its own name
     assert all(r.status is Status.BLOCKED for r in results)
 
 

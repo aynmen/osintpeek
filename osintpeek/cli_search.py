@@ -37,7 +37,7 @@ from .common import UsageError, console
 from .i18n import site_label, t
 from .identity import group_accounts, indicators
 from .mail import find_addresses
-from .models import Confidence, Result, Status
+from .models import NOT_SEEN, SEEN, Confidence, Result, Status
 from .names import (
     decode_list,
     expand_wildcard,
@@ -370,10 +370,15 @@ def _load_results(store: Store, directory: Path) -> dict[tuple[str, str], Result
     return results
 
 
+def _by_hand(result: Result | None) -> bool:
+    return bool(result) and bool({SEEN, NOT_SEEN} & set(result.reasons))
+
+
 def _jobs(args, plan: Plan, store: Store, results: dict, recheck: bool) -> Jobs:
     """What is still to be looked up; with `recheck` everything."""
     waiting = set() if args.retry_now or recheck or not args.resume else store.waiting("account")
     jobs = [(s, u) for u in plan.usernames for s in plan.sites if (u, s.name) not in waiting
+            and not _by_hand(results.get((u, s.name)))
             and (recheck or (u, s.name) not in results or results[u, s.name].status not in DONE)]
     # A guessed username proves nothing without the name on the page, so in a quick search it is
     # looked up only where the pages show one.

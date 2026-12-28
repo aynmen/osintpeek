@@ -16,6 +16,10 @@ class Status(str, Enum):
     INVALID = "invalid"      # the site cannot have a user with this name
 
 
+# The person opened the page and said so. A later check by the program does not overrule it.
+SEEN, NOT_SEEN = "seen_by_hand", "not_seen_by_hand"
+
+
 class Confidence(str, Enum):
     CONFIRMED = "confirmed"
     PROBABLE = "probable"
