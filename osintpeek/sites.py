@@ -285,7 +285,7 @@ def understand(site: Site, answers: list[dict], moved: dict[str, str]) -> None:
         site.url = site.url.replace(here, there, 1)
     for answer in answers:
         if answer["match"] in site.probe_url:
-            for key in ("present_text", "absent_text", "block_text"):
+            for key in ("present_text", "absent_text", "block_text", "absent_status"):
                 setattr(site, key, list(dict.fromkeys(getattr(site, key) + answer.get(key, []))))
             site.absent_wins = answer.get("absent_wins", False)
 

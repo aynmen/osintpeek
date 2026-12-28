@@ -129,5 +129,40 @@
   "absent_text": [
    "No row was found when one was required"
   ]
+ },
+ {
+  "match": "//api.codolio.com/profile?",
+  "software": "Codolio",
+  "absent_status": [
+   400
+  ]
+ },
+ {
+  "match": "//www.wattpad.com/api/v3/users/",
+  "software": "Wattpad",
+  "absent_status": [
+   400
+  ]
+ },
+ {
+  "match": "//www.kaskus.co.id/api/users?",
+  "software": "Kaskus",
+  "absent_status": [
+   400
+  ]
+ },
+ {
+  "match": "//www.warriorforum.com/members/",
+  "software": "Warrior Forum",
+  "absent_status": [
+   400
+  ]
+ },
+ {
+  "match": "//playerdb.co/api/player/minecraft/",
+  "software": "PlayerDB",
+  "absent_status": [
+   400
+  ]
  }
 ]
