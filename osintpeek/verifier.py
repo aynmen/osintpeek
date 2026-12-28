@@ -280,7 +280,8 @@ def verify(site: Site, username: str, response: Response, full_name: str | None 
     # Layer 4: redirects.
     redirect = _redirect_kind(response, username)
     if not present and redirect == "login":
-        return done(Status.BLOCKED, "login_wall")
+        return done(Status.NOT_FOUND, "redirect_login") if site.login_decides else \
+            done(Status.BLOCKED, "login_wall")
     if not present and redirect == "home":
         return done(Status.NOT_FOUND, "redirect_home")
 

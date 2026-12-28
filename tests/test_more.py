@@ -444,6 +444,7 @@ def test_sites_that_work_again_come_back(monkeypatch, capsys):
 
     sites = [Site(name=n, url=f"https://{n.lower()}.com/{{username}}", known=["jane"]) for n in "ABCD"]
     sites[0].disabled = sites[1].disabled = True
+    packaged = broken_names()
     write_names(broken_file(), {"A", "B"})
 
     def answer(request):
@@ -451,7 +452,7 @@ def test_sites_that_work_again_come_back(monkeypatch, capsys):
         return httpx.Response(200 if fine else 404, text=request.url.path)
 
     assert check_sites(monkeypatch, sites, answer, "--rotate", "4") == 0
-    assert broken_names() == {"B"}
+    assert broken_names() == packaged | {"B"}
     note_checked(["A", "B", "C"])
     assert least_recent(sites)[0].name == "D"
 

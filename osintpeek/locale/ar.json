@@ -263,6 +263,7 @@
  "recheck blocked sites with headless Chromium (needs Playwright)": "إعادة فحص المواقع المحجوبة بمتصفح خفي (يحتاج Playwright)",
  "redirect_elsewhere": "تحويل إلى صفحة أخرى",
  "redirect_home": "تحويل إلى الصفحة الرئيسية",
+ "redirect_login": "تحويل إلى صفحة الدخول",
  "reference": "مراجع",
  "registered": "تاريخ التسجيل",
  "registrar": "المسجّل",

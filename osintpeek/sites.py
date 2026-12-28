@@ -65,6 +65,7 @@ class Site:
     unused: list[str] = field(default_factory=list)  # numbers that nobody has, to compare a hit with
     shows_names: bool = False             # its profiles show the name of the owner
     marker_decides: bool = False          # a profile always shows present_text: without it nobody has the name
+    login_decides: bool = False           # shows the login page for a name that nobody has, and only then
     absent_wins: bool = False             # its marker of a profile is also on the page that says "no such user"
     crowded: bool = False                 # shares its server with thousands: those are asked one by one
     leads_to: list[str] = field(default_factory=list)  # [profile URL, pattern of the username in the page]
@@ -185,14 +186,23 @@ def broken_file() -> Path:
     return data_dir() / "broken.json"
 
 
+def working_file() -> Path:
+    """Names from the program's list of dead sites that passed a test on this computer."""
+    return data_dir() / "working.json"
+
+
+def read_names(path) -> set[str]:
+    try:
+        return set(json.loads(path.read_text("utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
 def broken_names() -> set[str]:
-    """The user's own list, or until the first test the one that comes with the program."""
-    for path in (broken_file(), resources.files("osintpeek").joinpath("data/broken.json")):
-        try:
-            return set(json.loads(path.read_text("utf-8")))
-        except (OSError, ValueError, TypeError):
-            continue
-    return set()
+    """The list that comes with the program, corrected by the user's own tests. Both count, because
+    a new version brings a newer list."""
+    packaged = read_names(resources.files("osintpeek").joinpath("data/broken.json"))
+    return packaged - read_names(working_file()) | read_names(broken_file())
 
 
 def list_age() -> int | None:
@@ -289,6 +299,7 @@ def load_sites(extra: list[Path] = (), *, builtin: bool = True) -> list[Site]:
     broken = broken_names() if builtin else set()
     helped, with_names = set(_data("browser.json")), set(_data("names.json"))
     answers, moved, decided = _data("answers.json"), _data("moved.json"), set(_data("decides.json"))
+    asks_login = set(_data("login.json"))
     kinds = load_table("ar")  # every kind of site that the program has a word for
     merged: list[Site] = []
     seen: set[str] = set()
@@ -309,6 +320,7 @@ def load_sites(extra: list[Path] = (), *, builtin: bool = True) -> list[Site]:
             if number >= prunable:
                 understand(site, answers, moved)
                 site.marker_decides = site.name in decided
+                site.login_decides = site.name in asks_login
                 if site.category.lower() not in kinds:
                     site.category = "other"
             merged.append(site)

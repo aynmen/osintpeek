@@ -263,6 +263,7 @@
  "recheck blocked sites with headless Chromium (needs Playwright)": "ブロックされたサイトを画面なしの Chromium で再確認する（Playwright が必要）",
  "redirect_elsewhere": "別のページへ転送される",
  "redirect_home": "トップページへ転送される",
+ "redirect_login": "ログインページへ転送される",
  "reference": "参考資料",
  "registered": "登録済み",
  "registrar": "レジストラー",

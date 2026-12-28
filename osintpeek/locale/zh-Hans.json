@@ -263,6 +263,7 @@
  "recheck blocked sites with headless Chromium (needs Playwright)": "用无界面的 Chromium 重新检查被拦截的网站（需要 Playwright）",
  "redirect_elsewhere": "跳转到其他页面",
  "redirect_home": "跳转到首页",
+ "redirect_login": "跳转到登录页面",
  "reference": "参考资料",
  "registered": "已注册",
  "registrar": "注册商",

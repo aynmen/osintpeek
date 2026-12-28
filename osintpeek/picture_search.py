@@ -19,7 +19,7 @@ from .i18n import t
 from .links import LinkResolver
 from .models import Confidence, Result, Status
 from .net import random_headers
-from .photos import _client, _extension, _fetch_all, for_children
+from .photos import _client, _extension, _fetch_all, for_children, shows_figure
 from .pictures import is_drawn_by_site, picture_hash, same_picture, smaller, square
 from .providers import _json, ask
 
@@ -114,7 +114,8 @@ def _where(result: Result) -> tuple[str, str]:
 
 def usable(result: Result) -> bool:
     return result.status is Status.FOUND and result.confidence is Confidence.CONFIRMED \
-        and "name_search" not in result.reasons and not for_children(result.site)
+        and "name_search" not in result.reasons and not for_children(result.site) \
+        and not shows_figure(result)
 
 
 def shows_posts(result: Result) -> bool:

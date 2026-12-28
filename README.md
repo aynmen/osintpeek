@@ -2,7 +2,7 @@
 
 <h1 align="center">OsintPeek</h1>
 
-OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 36,000 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
+OsintPeek is a free OSINT (open-source intelligence) tool for Linux and Windows. You enter a username, a full name, an e-mail address, a telephone number or a domain, and it collects what is publicly visible about it: accounts on up to about 35,500 sites, how those accounts are connected, and the subdomains of a domain. You can use it in its own window or on the command line. It needs no account and no API key, and its interface speaks eleven languages.
 
 <p align="center"><img src="https://raw.githubusercontent.com/aynmen/osintpeek/main/assets/screenshot.png" width="720" alt="The start page of OsintPeek: one search box, and buttons for the kind of input"></p>
 
@@ -154,7 +154,7 @@ osintpeek ui --install-shortcut    # adds it to the applications menu (Linux)
 - **Map:** click a place to see its accounts around it; point at one to enlarge its name, picture and bio. The map is built in, and no map service is asked. It shows what people wrote, not where they are.
 - **Leaks:** *My address in leaks* asks XposedOrNot and LeakCheck, which receive the address. With your own Have I Been Pwned key, only that service is asked.
 - **Pictures** stay in memory until you press *Download*.
-- **Picture search:** on the page *Profile pictures*, click a picture of a confirmed account and press *Search for this picture*. *Search for these pictures* at the end of the page searches for the pictures of all confirmed accounts, and for up to six pictures from the latest public posts of each account on Instagram, TikTok, Telegram channels, Bluesky, Mastodon, Flickr and DeviantArt. The pictures are sent to Yandex, and only when you press one of these buttons. Every hit is compared with the original on your computer, so that only copies of the same picture are listed: resized, compressed again or cut to a square. If such a page is an account, one click searches for its username. It needs the browser part. Plain pictures and most default pictures are left out. **A copy does not prove that it is the same person**, because anybody can reuse a picture.
+- **Picture search:** on the page *Profile pictures*, click a picture of a confirmed account and press *Search for this picture*. *Search for these pictures* at the end of the page searches for the pictures of all confirmed accounts, and for up to six pictures from the latest public posts of each account on Instagram, TikTok, Telegram channels, Bluesky, Mastodon, Flickr and DeviantArt. The pictures are sent to Yandex, and only when you press one of these buttons. Every hit is compared with the original on your computer, so that only copies of the same picture are listed: resized, compressed again or cut to a square. If such a page is an account, one click searches for its username. It needs the browser part. Plain pictures, most default pictures and the heads of Minecraft figures are left out. **A copy does not prove that it is the same person**, because anybody can reuse a picture.
 - **Saving:** results are temporary until you press *Save*. The program asks before it closes with unsaved results. Only watches are always saved, because they compare with earlier rounds.
 - **Languages:** English, Arabic, Spanish, French, German, Portuguese, Russian, Simplified Chinese, Traditional Chinese, Japanese and Korean. Choose one at the top of the window. The interface starts in English and remembers your choice. The translations were made by an AI model; corrections in `osintpeek/locale/` are welcome.
 - **Colours** follow the light or dark theme of your device, and change with it at once. The moon button keeps them light or dark if you prefer.
@@ -174,7 +174,7 @@ osintpeek search --name "Jane Doe" --name-only      # only accounts that display
 
 osintpeek search alice --depth quick                # well-known sites (about 1,000)
 osintpeek search alice --depth full                 # every small forum too (about 26,000)
-osintpeek search alice --depth widest               # also the smallest servers and wikis (about 36,000, slow)
+osintpeek search alice --depth widest               # also the smallest servers and wikis (about 35,500, slow)
 osintpeek search john_doe --variants                # also john.doe, john-doe, johndoe
 osintpeek search john_doe --smart --year 1990       # also digits, years, other spellings, Arabic and Latin script
 osintpeek search 'john{?}doe'                       # john_doe, john-doe, john.doe
@@ -211,7 +211,7 @@ A name is always searched as a whole, in any script. It is searched in the langu
 
 **Tor and I2P** have to run on your computer already; OsintPeek finds the Tor service, the Tor Browser and the I2P router at their usual ports, and `--tor-proxy` and `--i2p-proxy` take another address. Only `.onion` and `.i2p` sites go that way. All others still see your own address, unless you also use `--proxy`. The names of hidden sites are never sent to the ordinary DNS. Few such sites have public profiles: four are built in, and `sites update` adds the ones that Maigret knows.
 
-**Instagram, Snapchat, Threads, Facebook, Patreon, Bandcamp and about 30 others** often show their pages only to a browser, so OsintPeek opens them in Chromium by itself, for the first five usernames of a search. It needs the browser part and no login. Longer lists need `--browser`.
+**Instagram, Snapchat, Threads, Facebook, Patreon, Bandcamp and about 80 others** often show their pages only to a browser, so OsintPeek opens them in Chromium by itself, for the first five usernames of a search. It needs the browser part and no login. Longer lists need `--browser`.
 
 **Blocked sites:** `--browser` loads all of them again with Chromium. With `--by-hand`, a window shows you up to 15 well-known sites that still ask for a check. You complete it, and the search reads the page behind it. Nothing is solved automatically, and the window keeps no cookies. Some sites refuse this window too.
 

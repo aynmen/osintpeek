@@ -28,9 +28,11 @@ from .sites import (
     load_sites,
     load_widest,
     note_checked,
+    read_names,
     select_sites,
     user_sites_dir,
     with_widest,
+    working_file,
     write_names,
 )
 
@@ -180,7 +182,8 @@ def cmd_check(args) -> int:
             return 1
         path, previous = broken_file(), broken_names()
         back = previous & {r.site for r in passed}
-        write_names(path, (previous | broken) - back)
+        write_names(path, (read_names(path) | broken) - back)
+        write_names(working_file(), (read_names(working_file()) | back) - broken)
         console.print(t("Sites no longer used: {n}. List: {path}", n=len(broken - previous),
                         path=escape(str(path))), highlight=False, soft_wrap=True)
         if back:

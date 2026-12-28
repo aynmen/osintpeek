@@ -9,6 +9,7 @@ import random
 import httpx
 import pytest
 
+from osintpeek import photos
 from osintpeek import picture_search as ps
 from osintpeek.links import LinkResolver
 from osintpeek.models import Confidence, Result, Status
@@ -192,3 +193,23 @@ def test_requests_of_the_page(monkeypatch, tmp_path):
     assert app.picture_copies({"key": first[0]["key"]}) == {"refused": "later"}
     with pytest.raises(BadRequest):
         app.picture_copies({"key": "x"})
+
+
+@pytest.mark.parametrize("url", ["https://l-stat.livejournal.net/img/og_image.jpg",
+                                 "https://www.planetminecraft.com/member/default.png",
+                                 "https://minecraftschem.com/images/default_profile.png",
+                                 "https://laby.net/en/%40jane/opengraph-image-13g1cd?26b4",
+                                 "https://minecraft-statistic.net/ru/og/player/jane.png"])
+def test_pictures_that_a_site_gives_to_everybody_are_no_pictures_of_the_account(url):
+    account = _found("Some site", metadata={"avatar": url})
+    assert not photos.profile_pictures([account]) and not photos.may_have_picture(account)
+    assert photos.picture_of(account) is None
+
+
+def test_own_pictures_stay_and_heads_of_game_figures_are_only_shown():
+    for url in ("https://ic.pics.livejournal.com/jane/1/2/2_2000.jpg", "https://a.example/default/jane.png",
+                "https://a.example/nopic-jane.jpg", "https://a.example/a.png?d=/default_avatar.png"):
+        account = _found("Some site", metadata={"avatar": url})
+        assert photos.profile_pictures([account]) and ps.usable(account)
+    head = _found("Mcuuid", metadata={"avatar": "https://crafthead.net/avatar/f0a8f4ba99f5412a"})
+    assert photos.may_have_picture(head) and not ps.usable(head)

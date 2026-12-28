@@ -270,11 +270,11 @@ class Scan:
                           limit: int | None = None, quiet: bool = False, every: bool = False) -> None:
         """Asks the sites that refused once more, with something that can show their pages. With `every` also
         those that answered in an earlier round of a watch, which may have changed since."""
-        # Thousands of blocked forums would take hours; keep to the well-known sites.
+        # Thousands of blocked forums would take hours; keep to well-known sites and those a browser can read.
         refused = (Status.BLOCKED, Status.NEEDS_BROWSER)
         unique = {(s.name, u): (s, u) for s, u in jobs}.values()
-        retry = [(s, u) for s, u in unique if s.tier == QUICK and s.method == "GET" and not s.network
-                 and (every or self.results[u, s.name].status in refused)
+        retry = [(s, u) for s, u in unique if (s.tier == QUICK or s.try_browser)
+                 and s.method == "GET" and not s.network and (every or self.results[u, s.name].status in refused)
                  and not (limit and "login_wall" in self.results[u, s.name].reasons)]
         if limit and len(retry) > limit:  # first the sites that are known to show a check
             retry.sort(key=lambda job: self.results[job[1], job[0].name].status is not Status.NEEDS_BROWSER)

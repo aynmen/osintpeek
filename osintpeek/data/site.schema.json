@@ -205,6 +205,9 @@
         },
         "marker_decides": {
           "type": "boolean"
+        },
+        "login_decides": {
+          "type": "boolean"
         }
       }
     }

@@ -158,8 +158,10 @@ def test_dead_sites_of_the_downloaded_lists_are_left_out_from_the_start(tmp_path
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     dead = sorted(sites.broken_names())
     assert len(dead) > 100 and not {s.name for s in load_sites()} & set(dead)
-    sites.write_names(sites.broken_file(), {"One"})  # after a test of the user's own
-    assert sites.broken_names() == {"One"}
+    # The own test corrects the list and does not hide it: a new version has a newer one.
+    sites.write_names(sites.broken_file(), {"One"})
+    sites.write_names(sites.working_file(), {dead[0]})
+    assert sites.broken_names() == {"One", *dead[1:]}
 
 
 def test_a_page_that_checks_the_browser_is_no_profile():
@@ -254,3 +256,15 @@ def test_kinds_of_sites_are_translated(monkeypatch, tmp_path):
     for path in i18n.LANGUAGES:
         if path != "en":
             assert not kinds - set(i18n.load_table(path)) - {""}, path
+
+
+def test_a_site_that_shows_the_login_page_for_unknown_names_only():
+    git = Site(name="Git", url="https://git.example/{username}", present_text=["js-user-profile-actions"])
+    page = Response(200, "https://git.example/users/sign_in", "https://git.example/jane", "<html>Sign in</html>")
+    assert verify(git, "jane", page).status is Status.BLOCKED
+    git.login_decides = True
+    result = verify(git, "jane", page)
+    assert result.status is Status.NOT_FOUND and result.reasons == ["redirect_login"]
+    url = git.profile_url("jane")
+    shown = Response(200, url, url, "<html>jane js-user-profile-actions</html>")
+    assert verify(git, "jane", shown).status is Status.FOUND

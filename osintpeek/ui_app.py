@@ -71,7 +71,17 @@ from .report import (
     write_domain_reports,
     write_reports,
 )
-from .sites import DEPTHS, broken_file, last_check, list_age, load_sites, load_widest, select_sites, user_sites_dir
+from .sites import (
+    DEPTHS,
+    broken_file,
+    last_check,
+    list_age,
+    load_sites,
+    load_widest,
+    select_sites,
+    user_sites_dir,
+    working_file,
+)
 from .ui_command import BadRequest, build_command, domain_field, field, maintenance_title
 from .ui_data import account_key, query, row_id, run_info, scan_data, title_of
 from .ui_window import window_works
@@ -243,7 +253,7 @@ class App:
 
     def _sites(self) -> list:
         """The thousands of sites, read again only when a list has changed."""
-        files = sorted(user_sites_dir().glob("*")) + [broken_file()]
+        files = sorted(user_sites_dir().glob("*")) + [broken_file(), working_file()]
         stamp = tuple((str(f), f.stat().st_mtime_ns) for f in files if f.exists())
         with self._sites_lock:
             if self._site_cache is None or self._site_cache[0] != stamp:

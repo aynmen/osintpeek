@@ -263,6 +263,7 @@
  "recheck blocked sites with headless Chromium (needs Playwright)": "перепроверить заблокированные сайты в невидимом Chromium (нужен Playwright)",
  "redirect_elsewhere": "перенаправляет на другую страницу",
  "redirect_home": "перенаправляет на главную страницу",
+ "redirect_login": "перенаправляет на страницу входа",
  "reference": "справочное",
  "registered": "зарегистрирован",
  "registrar": "регистратор",

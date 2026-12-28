@@ -30,6 +30,25 @@ _CHILDREN = re.compile(r"\b(roblox|scratch|animal ?jam|neopets|webkinz|club ?pen
                        re.I)
 
 
+# What a site shows for every account without a picture, or draws itself as a card for links.
+_SITES_OWN = re.compile(r"//l-stat\.livejournal\.net/|/member/default\.\w+$|/opengraph-image|/og/player/|"
+                        r"/(default|no|empty|blank)[_-]?(profile|avatar|user|userpic|photo|pic|picture)"
+                        r"([_-]?(pic|picture|photo|image|icon))?\.\w+$", re.I)
+# Heads of game figures: thousands of players have the same ones.
+_FIGURES = re.compile(r"//([\w-]+\.)*(crafthead\.net|crafatar\.com|minotar\.net|mc-heads\.net|"
+                      r"visage\.surgeplay\.com|textures\.minecraft\.net)/", re.I)
+
+
+def avatar_of(result: Result) -> str:
+    """The address of the account's picture, or "" if it only has one that the site gives to everybody."""
+    url = result.metadata.get("avatar", "")
+    return "" if _SITES_OWN.search(url.partition("?")[0]) else url
+
+
+def shows_figure(result: Result) -> bool:
+    return bool(_FIGURES.search(result.metadata.get("avatar", "")))
+
+
 def for_children(site_name: str) -> bool:
     return bool(_CHILDREN.search(site_name))
 
@@ -38,7 +57,7 @@ def profile_pictures(results: list[Result], levels=(Confidence.CONFIRMED,)) -> l
     """One entry per picture. Normally only confirmed accounts: others may be strangers."""
     seen, out = set(), []
     for r in results:
-        url = r.metadata.get("avatar", "")
+        url = avatar_of(r)
         if r.confidence in levels and url and url not in seen \
                 and not for_children(r.site):
             seen.add(url)
@@ -48,7 +67,7 @@ def profile_pictures(results: list[Result], levels=(Confidence.CONFIRMED,)) -> l
 
 def may_have_picture(result: Result) -> bool:
     return not for_children(result.site) and bool(
-        result.metadata.get("avatar") or result.site.lower() in _PICTURE_PAGES)
+        avatar_of(result) or result.site.lower() in _PICTURE_PAGES)
 
 
 def picture_in_page(text: str, username: str) -> str:
@@ -82,7 +101,7 @@ async def find_pictures(results: list[Result], *, proxy: str | None = None, tran
         if url := picture_in_page(reply.text, result.username):
             result.metadata["avatar"] = url
 
-    missing = [r for r in results if may_have_picture(r) and not r.metadata.get("avatar")]
+    missing = [r for r in results if may_have_picture(r) and not avatar_of(r)]
     if missing:
         async with _client(proxy, transport) as client:
             await asyncio.gather(*(one(client, r) for r in missing))
@@ -97,7 +116,7 @@ def picture_of(result: Result, proxy: str | None = None, transport=None) -> tupl
 
     async def run() -> None:
         await find_pictures([result], proxy=proxy, transport=transport)
-        if url := result.metadata.get("avatar"):
+        if url := avatar_of(result):
             await _fetch_all([(result, url)], keep, proxy, transport)
 
     asyncio.run(run())
