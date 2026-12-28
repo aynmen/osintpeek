@@ -269,6 +269,7 @@
  "Open the link in your browser, then say what you saw.": "ブラウザーでリンクを開き、見た内容を選んでください。",
  "The account exists": "アカウントがある",
  "There is no account": "アカウントはない",
+ "open_and_refresh": "リンクを開いてページを再読み込みし、アカウントの有無を自分で確認してください",
  "seen_by_hand": "あなたが確認済み",
  "not_seen_by_hand": "あなたが存在しないと回答",
  "private_or_missing": "非公開か存在しないか、サイトは区別しません",

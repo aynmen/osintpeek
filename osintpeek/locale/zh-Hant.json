@@ -269,6 +269,7 @@
  "Open the link in your browser, then say what you saw.": "請在瀏覽器中開啟連結，然後選擇您看到的情況。",
  "The account exists": "帳號存在",
  "There is no account": "沒有該帳號",
+ "open_and_refresh": "請開啟連結並重新整理頁面，自行確認帳號是否存在",
  "seen_by_hand": "由您確認",
  "not_seen_by_hand": "您表示不存在",
  "private_or_missing": "私密或不存在，網站未說明",

@@ -269,6 +269,7 @@
  "Open the link in your browser, then say what you saw.": "Abra el enlace en su navegador y luego indique lo que vio.",
  "The account exists": "La cuenta existe",
  "There is no account": "No hay ninguna cuenta",
+ "open_and_refresh": "abra el enlace, recargue la página y compruebe usted si la cuenta existe",
  "seen_by_hand": "confirmado por usted",
  "not_seen_by_hand": "usted indicó que no existe",
  "private_or_missing": "privada o inexistente: el sitio no lo distingue",

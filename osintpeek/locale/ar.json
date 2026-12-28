@@ -269,6 +269,7 @@
  "Open the link in your browser, then say what you saw.": "افتح الرابط في متصفحك، ثم اختر ما رأيته.",
  "The account exists": "الحساب موجود",
  "There is no account": "لا يوجد حساب",
+ "open_and_refresh": "افتح الرابط، وحدّث الصفحة، ثم تحقق بنفسك من وجود الحساب",
  "seen_by_hand": "أكّدتَه بنفسك",
  "not_seen_by_hand": "قلتَ إنه غير موجود",
  "private_or_missing": "الموقع لا يفرّق بين حساب خاص وحساب غير موجود",

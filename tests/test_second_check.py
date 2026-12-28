@@ -354,3 +354,21 @@ def test_a_person_can_say_what_the_page_showed(tmp_path):
     with pytest.raises(ui_app.BadRequest):
         app.mark({"job": job.id, "account": "other", "exists": True})
     app.cleanup()
+
+
+def test_some_sites_are_always_listed_for_a_person_to_check():
+    from types import SimpleNamespace
+
+    from osintpeek.cli_search import _always_shown
+    from osintpeek.models import CHECK, SEEN, Confidence
+
+    site = Site(name="Snapchat", url="https://snap.example/{username}", always_show=True)
+    other = Site(name="Other", url="https://other.example/{username}")
+    plan = SimpleNamespace(sites=[site, other], usernames=["jane", "ann", "jane1"], derived=["jane1"])
+    results = {(n, s.name): Result(n, s.name, "https://x.example", Status.NOT_FOUND, reasons=["http_404"])
+               for n in plan.usernames for s in plan.sites}
+    results["ann", "Snapchat"].reasons = [SEEN]
+    [shown] = _always_shown(plan, results)
+    assert (shown.username, shown.site, shown.confidence) == ("jane", "Snapchat", Confidence.REVIEW)
+    assert shown.reasons == [CHECK, "http_404"]
+    assert _always_shown(plan, results)[0].reasons == [CHECK, "http_404"]

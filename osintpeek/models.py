@@ -17,6 +17,7 @@ class Status(str, Enum):
 
 
 # The person opened the page and said so. A later check by the program does not overrule it.
+CHECK = "open_and_refresh"  # shown in every search, for a person to check
 SEEN, NOT_SEEN = "seen_by_hand", "not_seen_by_hand"
 
 

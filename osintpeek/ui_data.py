@@ -13,7 +13,7 @@ from .domains import Subdomain, best_first, shown_state
 from .graph import Graph, domain_graph, people_graph
 from .i18n import reason, site_label, t
 from .identity import evidence_text, group_accounts
-from .models import NOT_SEEN, SEEN, Result
+from .models import CHECK, NOT_SEEN, SEEN, Result
 from .noise import REASONS as NOISE
 from .noise import is_noise, why_noise
 from .overview import UNREACHABLE, by_username, overview, unreachable
@@ -135,8 +135,9 @@ def _scan_data(folder: Path, finished: bool, tag: str) -> dict:
              "details": {t(k): v for k, v in r.facts.items()},
              "facts": [[t(k), r.facts[k]] for k in CARD_FACTS if r.facts.get(k)],
              "keywords": r.keywords, "archive": r.metadata.get("archive", ""),
-             "leads": leads_of(r),
-             "why": ", ".join(map(reason, r.reasons))} for r in sort_results(results)]
+             "leads": leads_of(r), "note": reason(CHECK) if CHECK in r.reasons else "",
+             "why": ", ".join(map(reason, r.reasons))}
+            for r in sorted(sort_results(results), key=lambda r: CHECK not in r.reasons)]
     numbers = overview(results)
     numbers["categories"] = [{**c, "name": t(c["name"])} for c in numbers["categories"]]
     numbers["timeline"] = [{**d, "event": t(d["event"])} for d in numbers["timeline"]]

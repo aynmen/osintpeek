@@ -37,7 +37,7 @@ from .common import UsageError, console
 from .i18n import site_label, t
 from .identity import group_accounts, indicators
 from .mail import find_addresses
-from .models import NOT_SEEN, SEEN, Confidence, Result, Status
+from .models import CHECK, NOT_SEEN, SEEN, Confidence, Result, Status
 from .names import (
     decode_list,
     expand_wildcard,
@@ -272,6 +272,8 @@ def _search(args, recheck: bool = False) -> int:
             asyncio.run(scan.run(jobs))
         except KeyboardInterrupt:
             interrupted = True
+        for result in _always_shown(plan, results):
+            store.add(result)
 
     ordered, hidden = sort_results(list(results.values())), []
     if args.strict:
@@ -368,6 +370,20 @@ def _load_results(store: Store, directory: Path) -> dict[tuple[str, str], Result
         store.import_jsonl(old)
         results = store.load()
     return results
+
+
+def _always_shown(plan: Plan, results: dict) -> list[Result]:
+    """Sites whose answer a person should check: listed for each name that was typed, always as "review"."""
+    out, guessed = [], set(plan.derived)
+    for site in plan.sites:
+        for name in plan.usernames if site.always_show else ():
+            result = results.get((name, site.name))
+            if name in guessed or not result or result.status is Status.INVALID or _by_hand(result):
+                continue
+            result.status, result.confidence, result.score = Status.UNCERTAIN, Confidence.REVIEW, 35
+            result.reasons = [CHECK, *(r for r in result.reasons if r != CHECK)]
+            out.append(result)
+    return out
 
 
 def _by_hand(result: Result | None) -> bool:

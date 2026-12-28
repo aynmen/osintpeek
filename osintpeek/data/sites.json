@@ -783,7 +783,8 @@
       "requires_browser": true,
       "present_text": [
         "• Instagram photos and videos"
-      ]
+      ],
+      "always_show": true
     },
     {
       "name": "X (Twitter)",
@@ -845,7 +846,8 @@
       "present_text": [
         " on Snapchat\""
       ],
-      "requires_browser": true
+      "requires_browser": true,
+      "always_show": true
     },
     {
       "name": "Snapchat_archives",

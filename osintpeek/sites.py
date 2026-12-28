@@ -66,6 +66,7 @@ class Site:
     shows_names: bool = False             # its profiles show the name of the owner
     marker_decides: bool = False          # a profile always shows present_text: without it nobody has the name
     login_decides: bool = False           # shows the login page for a name that nobody has, and only then
+    always_show: bool = False             # listed for a person to check, whatever the program saw
     absent_unsure: bool = False           # says the same of a name that nobody has and of a restricted profile
     absent_wins: bool = False             # its marker of a profile is also on the page that says "no such user"
     crowded: bool = False                 # shares its server with thousands: those are asked one by one

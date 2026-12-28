@@ -173,12 +173,13 @@ function pick(r) { // not everything in a long list is drawn in the graph
 const blank = (name, title, text, ...more) => h('div', {class: 'blank'}, name === 'wait' ? h('div', {class: 'spin'}) : icon(name), h('h2', {}, title), h('p', {class: 'muted'}, text), ...more);
 const hue = text => 'h' + [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 9973, 7) % 6;
 function cardOf(r) {
-  const mark = JSON.stringify([table, r.status, r.about, r.details, r.keywords, S.language]), old = shown.get(r.id);
+  const mark = JSON.stringify([table, r.status, r.note, r.about, r.details, r.keywords, S.language]), old = shown.get(r.id);
   if (old?.mark === mark) return old.el;
   const facts = (r.facts || []).filter(f => f[1] !== r.about).slice(0, 2), face = h('span', {class: `avatar ${hue(r.site || r.name)}`, 'aria-hidden': 'true'}, r.site ? [...r.site][0].toUpperCase() : icon('domain'));
   const el = h('article', {class: 'acc', tabIndex: 0, onclick: e => { if (!e.target.closest('a')) pick(r); }, onkeydown: e => { if (e.key === 'Enter' && e.target === el) pick(r); }},
     h('div', {class: 'head'}, face, h('div', {class: 'grow'}, h('b', {class: 'cut', title: r.site || r.name}, h('bdi', {}, r.site || r.name)), r.site && h('div', {class: 'muted small cut'}, h('bdi', {dir: 'ltr'}, r.username)))),
     r.about && h('div', {class: 'about'}, h('bdi', {}, r.about)), facts.length > 0 && h('div', {class: 'small muted'}, facts.map(([k, v]) => h('div', {class: 'fact', title: v}, h('span', {}, `${k}:`), h('bdi', {}, v)))),
+    r.note && h('div', {class: 'small note'}, '⚠ ' + r.note),
     r.keywords?.length > 0 && h('div', {class: 'row'}, r.keywords.map(k => h('span', {class: 'tag confirmed'}, k))),
     h('div', {class: 'foot'}, h('span', {class: 'tag ' + r.code.replaceAll(' ', '-')}, r.status), /^https?:/.test(r.url) && h('a', {class: 'small', href: r.url, target: '_blank', rel: 'noopener noreferrer'}, T("Open the page"))));
   shown.set(r.id, {mark, el, face, r}); return el;

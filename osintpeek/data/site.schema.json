@@ -200,6 +200,10 @@
         "absent_wins": {
           "type": "boolean"
         },
+        "always_show": {
+          "type": "boolean",
+          "description": "List this site in every search, for a person to check, whatever the program saw."
+        },
         "absent_unsure": {
           "type": "boolean"
         },
